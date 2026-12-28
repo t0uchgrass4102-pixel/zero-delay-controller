@@ -1160,21 +1160,54 @@
     windowMs: 2400,
     minSpanMs: 2200,
     minSamples: 24,
-    restLimit: 0.45,
-    maxNoise: 0.06,
-    detect: 0.02,
-    moderate: 0.06,
-    severe: 0.12,
+    restLimit: 0.4,
+    maxNoise: 0.15,
+    driftDetect: 0.02,
+    driftModerate: 0.06,
+    driftSevere: 0.12,
+    jitterDetect: 0.03,
+    jitterModerate: 0.06,
+    jitterSevere: 0.12,
     meterMax: 0.15,
     evalEveryMs: 220,
     toastCooldownMs: 45000
   };
 
+  const SEVERITY_RANK = { clear: 0, mild: 1, moderate: 2, severe: 3 };
+
   function classifyDrift(value) {
-    if (value >= DRIFT_MONITOR.severe) return 'severe';
-    if (value >= DRIFT_MONITOR.moderate) return 'moderate';
-    if (value >= DRIFT_MONITOR.detect) return 'mild';
+    if (value >= DRIFT_MONITOR.driftSevere) return 'severe';
+    if (value >= DRIFT_MONITOR.driftModerate) return 'moderate';
+    if (value >= DRIFT_MONITOR.driftDetect) return 'mild';
     return 'clear';
+  }
+
+  function classifyJitter(value) {
+    if (value >= DRIFT_MONITOR.jitterSevere) return 'severe';
+    if (value >= DRIFT_MONITOR.jitterModerate) return 'moderate';
+    if (value >= DRIFT_MONITOR.jitterDetect) return 'mild';
+    return 'clear';
+  }
+
+  function maxSeverity(a, b) {
+    return SEVERITY_RANK[a] >= SEVERITY_RANK[b] ? a : b;
+  }
+
+  function restKind(offset, noise) {
+    const driftLevel = classifyDrift(offset);
+    const jitterLevel = classifyJitter(noise);
+    const hasDrift = driftLevel !== 'clear';
+    const hasJitter = jitterLevel !== 'clear';
+    return {
+      driftLevel,
+      jitterLevel,
+      kind: hasDrift && hasJitter ? 'mixed' : hasDrift ? 'drift' : hasJitter ? 'jitter' : 'clear',
+      severity: hasDrift || hasJitter ? maxSeverity(driftLevel, jitterLevel) : 'clear'
+    };
+  }
+
+  function capWord(word) {
+    return word.charAt(0).toUpperCase() + word.slice(1);
   }
 
   function makeDriftChannel(side) {
@@ -1254,25 +1287,37 @@
       return;
     }
 
-    const severity = classifyDrift(drift);
-    const detected = severity !== 'clear';
+    const offset = Math.hypot(meanX, meanY);
+    const rest = restKind(offset, noise);
+    const detected = rest.kind !== 'clear';
     channel.result = {
       drift,
+      offset,
       noise,
-      severity,
-      detected,
-      offset: Math.hypot(meanX, meanY),
       biasX: meanX,
       biasY: meanY,
+      kind: rest.kind,
+      driftLevel: rest.driftLevel,
+      jitterLevel: rest.jitterLevel,
+      severity: rest.severity,
+      detected,
       samples: n,
       span
     };
-    channel.status = detected ? 'drift' : 'clear';
+    channel.status = detected ? 'detected' : 'clear';
 
     if (detected && now - channel.lastToastAt >= monitor.toastCooldownMs) {
       channel.lastToastAt = now;
       const tag = channel.side === 'left' ? 'L3 (left stick)' : 'R3 (right stick)';
-      toast(tag + ' drift detected: ' + fmtPct(drift, 1) + ' resting offset · ' + severity + '.');
+      let message;
+      if (rest.kind === 'jitter') {
+        message = tag + ' stick jitter detected: ±' + fmtPct(noise, 1) + ' noise · ' + rest.jitterLevel + '.';
+      } else if (rest.kind === 'mixed') {
+        message = tag + ' drift + jitter detected: ' + fmtPct(offset, 1) + ' offset, ±' + fmtPct(noise, 1) + ' noise · ' + rest.severity + '.';
+      } else {
+        message = tag + ' steady drift detected: ' + fmtPct(offset, 1) + ' offset · ' + rest.driftLevel + '.';
+      }
+      toast(message);
     }
   }
 
@@ -1283,8 +1328,12 @@
     evaluateDriftChannel(driftMonitor.right, raw.right.x, raw.right.y, now);
   }
 
-  function driftCompensated(side, result) {
-    return !shapeStick(result.biasX, result.biasY, state.profile[side]).active;
+  function restCompensated(side, result) {
+    const cfg = state.profile[side];
+    const reach = clamp(result.offset + result.noise, 0, 1);
+    const dirX = result.offset > 1e-6 ? result.biasX / result.offset : 1;
+    const dirY = result.offset > 1e-6 ? result.biasY / result.offset : 0;
+    return !shapeStick(dirX * reach, dirY * reach, cfg).active;
   }
 
   function updateDriftMonitorUI(gp) {
@@ -1298,48 +1347,66 @@
       const card = $('#monitorCard' + prefix);
       const chip = $('#monitorChip' + prefix);
       const valueEl = $('#monitorValue' + prefix);
+      const valueLabel = $('#monitorValueLabel' + prefix);
       const meter = $('#monitorMeter' + prefix);
       const detail = $('#monitorDetail' + prefix);
 
       let level = 'idle';
       let chipText = 'Waiting';
       let valueText = '—';
+      let valueLabelText = 'resting drift';
       let meterPct = 0;
-      let detailText = 'Connect a controller to scan ' + tag + ' drift.';
+      let detailText = 'Connect a controller to scan ' + tag + ' drift and jitter.';
 
       if (hasPad) {
-        if (channel.status === 'drift' && channel.result) {
+        if (channel.status === 'detected' && channel.result) {
           const r = channel.result;
-          const fixed = driftCompensated(side, r);
+          const fixed = restCompensated(side, r);
           level = r.severity;
-          chipText = 'Drift';
-          valueText = fmtPct(r.drift, 1);
-          meterPct = clamp(r.drift / DRIFT_MONITOR.meterMax, 0, 1) * 100;
-          detailText = r.severity.charAt(0).toUpperCase() + r.severity.slice(1) + ' drift · offset ' + fmtPct(r.offset, 1) +
-            ' · noise ±' + fmtPct(r.noise, 1) + ' · ' + (fixed ? 'compensated in your profile' : 'not compensated yet');
-          detected.push({ tag, drift: r.drift, fixed });
+          if (r.kind === 'jitter') {
+            chipText = 'Jitter';
+            valueText = '±' + fmtPct(r.noise, 1);
+            valueLabelText = 'stick jitter';
+            meterPct = clamp(r.noise / DRIFT_MONITOR.meterMax, 0, 1) * 100;
+            detailText = capWord(r.jitterLevel) + ' stick jitter · offset ' + fmtPct(r.offset, 1) +
+              ' · noise ±' + fmtPct(r.noise, 1) + ' · ' + (fixed ? 'compensated in your profile' : 'not fully compensated');
+          } else {
+            chipText = r.kind === 'mixed' ? 'Drift + jitter' : 'Drift';
+            valueText = fmtPct(r.offset, 1);
+            valueLabelText = r.kind === 'mixed' ? 'drift + jitter' : 'steady drift';
+            meterPct = clamp(r.offset / DRIFT_MONITOR.meterMax, 0, 1) * 100;
+            const lead = r.kind === 'mixed'
+              ? capWord(r.severity) + ' drift + ' + r.jitterLevel + ' jitter'
+              : capWord(r.driftLevel) + ' steady drift';
+            detailText = lead + ' · offset ' + fmtPct(r.offset, 1) +
+              ' · noise ±' + fmtPct(r.noise, 1) + ' · ' + (fixed ? 'compensated in your profile' : 'not fully compensated');
+          }
+          detected.push({ tag, kind: r.kind, offset: r.offset, noise: r.noise, fixed });
         } else if (channel.status === 'clear' && channel.result) {
           const r = channel.result;
           level = 'clear';
           chipText = 'Clear';
           valueText = fmtPct(r.drift, 1);
+          valueLabelText = 'resting drift';
           meterPct = clamp(r.drift / DRIFT_MONITOR.meterMax, 0, 1) * 100;
-          detailText = 'Clear · center offset ' + fmtPct(r.offset, 1) + ' · noise ±' + fmtPct(r.noise, 1) + ' · under 2% threshold.';
+          detailText = 'Clear · steady offset ' + fmtPct(r.offset, 1) + ' · jitter ±' + fmtPct(r.noise, 1) +
+            ' · under 2% drift / 3% jitter thresholds.';
         } else if (channel.status === 'moving') {
           level = 'checking';
           chipText = 'In use';
-          detailText = tag + ' is moving. Release the stick to scan for drift.';
+          detailText = tag + ' is moving. Release the stick to scan for drift and jitter.';
         } else {
           level = 'checking';
           chipText = 'Scanning';
           meterPct = clamp((channel.span || 0) / DRIFT_MONITOR.minSpanMs, 0, 1) * 100;
-          detailText = 'Hold ' + tag + ' free for a moment — reading the resting center.';
+          detailText = 'Hold ' + tag + ' free for a moment — reading steady drift and jitter.';
         }
       }
 
       if (card) card.dataset.level = level;
       setText(chip, chipText);
       setText(valueEl, valueText);
+      setText(valueLabel, valueLabelText);
       if (meter) meter.style.width = meterPct.toFixed(1) + '%';
       setText(detail, detailText);
     });
@@ -1352,12 +1419,19 @@
     }
 
     alertEl.hidden = false;
-    const parts = detected.map((d) => d.tag + ' ' + fmtPct(d.drift, 1));
+    const parts = detected.map((d) => {
+      if (d.kind === 'jitter') return d.tag + ' jitter ±' + fmtPct(d.noise, 1);
+      if (d.kind === 'mixed') return d.tag + ' drift ' + fmtPct(d.offset, 1) + ' + jitter ±' + fmtPct(d.noise, 1);
+      return d.tag + ' drift ' + fmtPct(d.offset, 1);
+    });
+    const hasDrift = detected.some((d) => d.kind === 'drift' || d.kind === 'mixed');
+    const hasJitter = detected.some((d) => d.kind === 'jitter' || d.kind === 'mixed');
     const anyUncompensated = detected.some((d) => !d.fixed);
-    setText($('#driftAlertTitle'), anyUncompensated ? 'Stick drift detected' : 'Stick drift detected — currently compensated');
+    const baseTitle = hasDrift && hasJitter ? 'Stick drift and jitter detected' : hasDrift ? 'Stick drift detected' : 'Stick jitter detected';
+    setText($('#driftAlertTitle'), anyUncompensated ? baseTitle : baseTitle + ' — currently compensated');
     setText($('#driftAlertText'), anyUncompensated
-      ? parts.join(' · ') + ' resting offset. Run Drift Eraser to vibrate L3 and R3 and apply a fresh software fix.'
-      : parts.join(' · ') + ' resting offset is already corrected by your active profile. Re-run Drift Eraser any time for a fresh hardware reset.');
+      ? parts.join(' · ') + ' resting issue. Run Drift Eraser to vibrate L3 and R3 and apply a fresh software fix.'
+      : parts.join(' · ') + ' is already corrected by your active profile. Re-run Drift Eraser any time for a fresh hardware reset.');
     const alertBtn = $('#driftAlertBtn');
     if (alertBtn) {
       alertBtn.textContent = anyUncompensated ? 'Open Drift Eraser' : 'Open Optimizer';
@@ -1439,7 +1513,7 @@
         '<div>' +
           '<span class="eyebrow"><span class="eyebrow-dot lime"></span> Guided calibration</span>' +
           '<h3>Auto-Tune L3 and R3</h3>' +
-          '<p>Two short captures find each stick\'s true rest point, check it for drift, map its full range, then apply center-bias correction and the tightest safe deadzone.</p>' +
+          '<p>Two short captures find each stick\'s true rest point, check it for steady drift and jitter, map its full range, then apply center-bias correction and the tightest safe deadzone.</p>' +
         '</div>' +
         '<button class="btn btn-primary" type="button" data-at="start">Start Auto-Tune</button>' +
       '</div>' +
@@ -1491,18 +1565,22 @@
     const biasCell = info.hasBias
       ? 'X ' + signedZero(info.biasX) + ' · Y ' + signedZero(info.biasY)
       : 'None needed';
-    const driftClass = classifyDrift(info.driftP95);
-    const driftCell = driftClass === 'clear'
-      ? 'None found · ' + fmtPct(info.driftP95, 1) + ' resting'
-      : fmtPct(info.driftP95, 1) + ' · ' + driftClass + ' drift';
+    const driftLevel = info.driftLevel || classifyDrift(info.offset || 0);
+    const jitterLevel = info.jitterLevel || classifyJitter(info.noise);
+    const driftCell = driftLevel === 'clear'
+      ? 'None · ' + fmtPct(info.offset || 0, 1) + ' offset'
+      : fmtPct(info.offset || 0, 1) + ' · ' + driftLevel;
+    const jitterCell = jitterLevel === 'clear'
+      ? 'None · ±' + fmtPct(info.noise, 1)
+      : '±' + fmtPct(info.noise, 1) + ' · ' + jitterLevel;
     return '<div class="at-result-card">' +
       '<div class="at-result-title">' + title + '</div>' +
       '<dl>' +
-        '<div><dt>Drift found</dt><dd>' + driftCell + '</dd></div>' +
+        '<div><dt>Steady drift</dt><dd>' + driftCell + '</dd></div>' +
+        '<div><dt>Jitter (noise)</dt><dd>' + jitterCell + '</dd></div>' +
         '<div><dt>Deadzone</dt><dd>' + deltaCell(oldCfg.deadzone, info.deadzone, (v) => fmtPct(v)) + '</dd></div>' +
         '<div><dt>Outer threshold</dt><dd>' + deltaCell(oldCfg.outer, info.outer, (v) => fmtPct(v)) + '</dd></div>' +
         '<div><dt>Center bias</dt><dd>' + biasCell + '</dd></div>' +
-        '<div><dt>Resting noise</dt><dd>±' + fmtPct(info.noise, 1) + '</dd></div>' +
       '</dl>' +
     '</div>';
   }
@@ -1519,7 +1597,7 @@
         '<div>' +
           '<span class="eyebrow"><span class="eyebrow-dot lime"></span> Calibration complete</span>' +
           '<h3>L3 and R3 calibrated</h3>' +
-          '<p>Drift, rest points and full range were checked on both sticks and folded into your tuning profile. The current response preset was kept.</p>' +
+          '<p>Steady drift, jitter, rest points and full range were checked on both sticks and folded into your tuning profile. The current response preset was kept.</p>' +
         '</div>' +
         '<div class="at-done-actions">' +
           '<button class="btn btn-ghost btn-sm" type="button" data-at="restart">Run again</button>' +
@@ -1678,13 +1756,18 @@
       warnings.push('Sticks moved during the center capture, so the deadzone may be larger than needed. Run again with hands off for a tighter tune.');
     }
 
+    const leftOffset = Math.hypot(leftRest.meanX, leftRest.meanY);
+    const rightOffset = Math.hypot(rightRest.meanX, rightRest.meanY);
     const infoL = {
       applied: leftApplied,
       n: leftRest.n,
       biasX: leftRest.biasX,
       biasY: leftRest.biasY,
       hasBias: Math.abs(leftRest.biasX) > 0.0005 || Math.abs(leftRest.biasY) > 0.0005,
+      offset: leftOffset,
       noise: leftRest.noise,
+      driftLevel: classifyDrift(leftOffset),
+      jitterLevel: classifyJitter(leftRest.noise),
       driftP95: leftRest.driftP95,
       deadzone: leftApplied ? state.profile.left.deadzone : old.left.deadzone,
       outer: leftApplied ? state.profile.left.outer : old.left.outer
@@ -1695,7 +1778,10 @@
       biasX: rightRest.biasX,
       biasY: rightRest.biasY,
       hasBias: Math.abs(rightRest.biasX) > 0.0005 || Math.abs(rightRest.biasY) > 0.0005,
+      offset: rightOffset,
       noise: rightRest.noise,
+      driftLevel: classifyDrift(rightOffset),
+      jitterLevel: classifyJitter(rightRest.noise),
       driftP95: rightRest.driftP95,
       deadzone: rightApplied ? state.profile.right.deadzone : old.right.deadzone,
       outer: rightApplied ? state.profile.right.outer : old.right.outer
@@ -1932,12 +2018,19 @@
 
   function driftResultCard(title, info, oldCfg) {
     if (info.applied) {
+      const driftCell = info.driftLevel === 'clear'
+        ? 'None · ' + fmtPct(info.offset, 1) + ' offset'
+        : fmtPct(info.offset, 1) + ' · ' + info.driftLevel;
+      const jitterCell = info.jitterLevel === 'clear'
+        ? 'None · ±' + fmtPct(info.noise, 1)
+        : '±' + fmtPct(info.noise, 1) + ' · ' + info.jitterLevel;
       return '<div class="at-result-card">' +
         '<div class="at-result-title">' + title + '</div>' +
         '<dl>' +
+          '<div><dt>Steady drift after</dt><dd>' + driftCell + '</dd></div>' +
+          '<div><dt>Jitter after</dt><dd>' + jitterCell + '</dd></div>' +
           '<div><dt>Deadzone</dt><dd>' + deltaCell(oldCfg.deadzone, info.deadzone, (v) => fmtPct(v)) + '</dd></div>' +
           '<div><dt>Center bias</dt><dd>' + (info.hasBias ? 'X ' + signedZero(info.biasX) + ' · Y ' + signedZero(info.biasY) : 'None needed') + '</dd></div>' +
-          '<div><dt>Resting noise</dt><dd>±' + fmtPct(info.noise, 1) + '</dd></div>' +
           '<div><dt>Outer threshold</dt><dd>' + fmtPct(info.outer) + ' kept</dd></div>' +
         '</dl>' +
       '</div>';
@@ -1988,13 +2081,18 @@
     applyAfter('left', afterL);
     applyAfter('right', afterR);
 
+    const afterOffsetL = Math.hypot(afterL.meanX, afterL.meanY);
+    const afterOffsetR = Math.hypot(afterR.meanX, afterR.meanY);
     const infoL = {
       applied: true,
       n: afterL.n,
       biasX: afterL.biasX,
       biasY: afterL.biasY,
       hasBias: Math.abs(afterL.biasX) > 0.0005 || Math.abs(afterL.biasY) > 0.0005,
+      offset: afterOffsetL,
       noise: afterL.noise,
+      driftLevel: classifyDrift(afterOffsetL),
+      jitterLevel: classifyJitter(afterL.noise),
       deadzone: state.profile.left.deadzone,
       outer: state.profile.left.outer
     };
@@ -2004,7 +2102,10 @@
       biasX: afterR.biasX,
       biasY: afterR.biasY,
       hasBias: Math.abs(afterR.biasX) > 0.0005 || Math.abs(afterR.biasY) > 0.0005,
+      offset: afterOffsetR,
       noise: afterR.noise,
+      driftLevel: classifyDrift(afterOffsetR),
+      jitterLevel: classifyJitter(afterR.noise),
       deadzone: state.profile.right.deadzone,
       outer: state.profile.right.outer
     };
@@ -2148,8 +2249,8 @@
         const channel = driftMonitor[side];
         let text = 'Rest';
         let cls = 'stick-state';
-        if (channel.status === 'drift' && channel.result) {
-          text = 'Drift ' + fmtPct(channel.result.drift, 1);
+        if (channel.status === 'detected' && channel.result) {
+          text = channel.result.kind === 'jitter' ? 'Jitter' : 'Drift';
           cls += ' is-drift';
         } else if (mag > 0.08 || channel.status === 'moving') {
           text = 'Active';

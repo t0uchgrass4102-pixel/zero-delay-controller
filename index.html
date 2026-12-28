@@ -153,7 +153,7 @@
                 <span class="drift-chip" id="monitorChipLeft">Waiting</span>
               </div>
               <div class="drift-readout">
-                <div class="drift-number"><strong id="monitorValueLeft">—</strong><span>resting drift</span></div>
+                <div class="drift-number"><strong id="monitorValueLeft">—</strong><span id="monitorValueLabelLeft">resting drift</span></div>
                 <div class="drift-meter" aria-hidden="true"><i id="monitorMeterLeft"></i><b class="mark m1"></b><b class="mark m2"></b></div>
               </div>
               <div class="drift-detail" id="monitorDetailLeft">Connect a controller to scan L3 drift.</div>
@@ -167,7 +167,7 @@
                 <span class="drift-chip" id="monitorChipRight">Waiting</span>
               </div>
               <div class="drift-readout">
-                <div class="drift-number"><strong id="monitorValueRight">—</strong><span>resting drift</span></div>
+                <div class="drift-number"><strong id="monitorValueRight">—</strong><span id="monitorValueLabelRight">resting drift</span></div>
                 <div class="drift-meter" aria-hidden="true"><i id="monitorMeterRight"></i><b class="mark m1"></b><b class="mark m2"></b></div>
               </div>
               <div class="drift-detail" id="monitorDetailRight">Connect a controller to scan R3 drift.</div>
@@ -310,7 +310,7 @@
                 </ul>
                 <div class="callout" id="driftIdleCallout">
                   <strong>What it actually does</strong>
-                  <p>The vibration is not magic: pulsing both motors at high energy can free a sticking potentiometer wiper and reseat the stick spring. The routine then captures the new rest point, applies center-bias correction and sets the smallest safe radial deadzone. If the hardware is worn out, software compensation keeps it playable.</p>
+                  <p>The vibration is not magic: pulsing both motors at high energy can free a sticking potentiometer wiper and reseat the stick spring. The routine then captures the new rest point, applies center-bias correction and sets the smallest safe radial deadzone. Steady drift is calibrated out; jitter is only hidden to the extent the deadzone covers its noise.</p>
                 </div>
                 <button class="btn btn-primary btn-lg" id="driftStartBtn" type="button">
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h2.5l2-5 3 10 3-13 3 12 2-4H21" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -360,7 +360,7 @@
               <div class="card">
                 <h3>The 5-phase deep clean</h3>
                 <ol class="phase-explain">
-                  <li><span>01</span><div><strong>Baseline</strong><p>Captures resting offset and electrical noise before touching anything.</p></div></li>
+                  <li><span>01</span><div><strong>Baseline</strong><p>Captures resting offset (steady drift) and electrical noise (jitter) before touching anything.</p></div></li>
                   <li><span>02</span><div><strong>Resonance loosen</strong><p>Both motors surge in opposing waves at maximum drive to break stiction loose.</p></div></li>
                   <li><span>03</span><div><strong>Full-range sweep</strong><p>Light rumble plus full circular sweeps exercise the wiper across its whole track.</p></div></li>
                   <li><span>04</span><div><strong>Snap-back pulses</strong><p>Sharp max-strength pulses help the spring and stick mechanism settle at true center.</p></div></li>
@@ -368,9 +368,9 @@
                 </ol>
               </div>
               <div class="card honesty-card">
-                <h3>Straight talk</h3>
-                <p>Stick drift is usually mechanical wear inside the potentiometer or Hall module. Vibration can free a sticky wiper or reseat a spring, so some controllers improve a lot. It cannot repair worn-out carbon tracks. When vibration does not help, the software calibration still removes the drift from what games receive.</p>
-                <p>This routine runs entirely on your device using the browser Gamepad API. Rumble support depends on your browser, OS and connection.</p>
+                <h3>Steady drift vs. shaky jitter</h3>
+                <p><strong>Drift</strong> is a steady, unwanted pull while the stick sits untouched. <strong>Jitter</strong> is erratic electrical noise that makes aim shake or jump. Common causes are worn potentiometer tracks, dust or debris inside the module, and loose springs or calibration offsets.</p>
+                <p>Safe checks first: update firmware, recalibrate, and gently clean around the stick base with compressed air or a barely damp isopropyl swab — controller off and fully dry before powering on. Vibration can free a sticky wiper or reseat a spring; it cannot repair worn carbon tracks. If drift keeps returning, the stick module may need replacing. Hall Effect or TMR modules avoid carbon-track wear, though physical centering still matters.</p>
               </div>
             </div>
           </div>
