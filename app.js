@@ -348,13 +348,13 @@
     const connected = !!pad;
     const badge = $('#connBadge');
     if (badge) badge.classList.toggle('is-connected', connected);
-    setText($('#connText'), connected ? desc.family + ' connected' : 'Waiting for controller');
+    updateConnectorButton(pad);
     const side = $('#sideStatus');
     if (side) side.classList.toggle('is-connected', connected);
     setText($('#sideStatusName'), connected ? desc.model : 'No controller');
     setText($('#sideStatusMeta'), connected
-      ? (state.pads.length > 1 ? desc.family + ' · slot ' + (pad.index + 1) : desc.family + ' · ready')
-      : 'Press a button to wake it');
+      ? (state.pads.length > 1 ? desc.family + ' · slot ' + (pad.index + 1) : desc.family + ' · connected')
+      : 'Tap to connect a controller');
 
     const labNoPad = $('#labNoPad');
     if (labNoPad) labNoPad.hidden = connected;
@@ -365,6 +365,7 @@
     const tileCount = connected && pad.buttons ? Math.max(17, Math.min(20, pad.buttons.length)) : 17;
     buildButtonGrid(tileCount);
     refreshVibrationSupport(pad);
+    if (connector.open) renderConnector();
   }
 
   /* ------------------------------------------------------------------------
@@ -1340,7 +1341,7 @@
   function startAutoTune() {
     const gp = getActivePad();
     if (!gp) {
-      toast('Connect a controller first, then press any button so the browser wakes it.');
+      openConnector();
       return;
     }
     autoTune.active = true;
@@ -1571,7 +1572,7 @@
   function startDriftRoutine() {
     const gp = getActivePad();
     if (!gp) {
-      toast('Connect a controller first, then press any button so the browser wakes it.');
+      openConnector();
       return;
     }
     drift.active = true;
@@ -2113,6 +2114,308 @@
   }
 
   /* ------------------------------------------------------------------------
+     Controller connector
+     ------------------------------------------------------------------------ */
+
+  function detectPlatform() {
+    const ua = navigator.userAgent || '';
+    const touchMac = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+    if (/iPad|iPhone|iPod/i.test(ua) || touchMac) return 'ios';
+    if (/Android/i.test(ua)) return 'android';
+    return 'desktop';
+  }
+
+  const CONNECTOR_PLATFORMS = {
+    ios: {
+      tab: 'iPhone / iPad',
+      note: 'Bluetooth is the usual route on iPhone and iPad. Some iOS browsers do not expose rumble, so Drift Eraser may run its guided sweep without vibration.'
+    },
+    desktop: {
+      tab: 'PC / Mac',
+      note: 'Chrome or Edge on a computer gives the most complete Gamepad API support, including rumble. Wired USB-C or a 2.4 GHz dongle gives the steadiest timing.'
+    },
+    android: {
+      tab: 'Android',
+      note: 'Chrome on Android works best. USB-C OTG is also an option on most phones and usually gives lower, steadier latency than Bluetooth.'
+    }
+  };
+
+  const CONNECTOR_BRANDS = {
+    playstation: { tab: 'PlayStation', listening: 'a PlayStation controller' },
+    xbox: { tab: 'Xbox / Other', listening: 'an Xbox or other controller' }
+  };
+
+  const GAMEPAD_GLYPH = '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">' +
+    '<path d="M9.5 10.5h13a6 6 0 0 1 5.8 7.5l-1.1 4.4a3.3 3.3 0 0 1-5.8 1.2L19.2 21h-6.4l-2.2 2.6a3.3 3.3 0 0 1-5.8-1.2l-1.1-4.4a6 6 0 0 1 5.8-7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>' +
+    '<path d="M11 14.8v4.4M8.8 17h4.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>' +
+    '<circle cx="21" cy="15.6" r="1.3" fill="currentColor"/><circle cx="23.6" cy="18.2" r="1.3" fill="currentColor"/></svg>';
+
+  const CHECK_GLYPH = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const connector = {
+    open: false,
+    platform: detectPlatform(),
+    brand: 'playstation',
+    lastKey: '',
+    lastFocus: null,
+    pollTimer: 0
+  };
+
+  function connectorSteps(platform, brand) {
+    if (brand === 'playstation') {
+      if (platform === 'ios') {
+        return [
+          '<strong>Enter pairing mode.</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> together for about 5 seconds, until the light bar double-flashes blue.',
+          '<strong>Pair on iPhone or iPad.</strong> Open <strong>Settings → Bluetooth</strong> and tap <strong>DualSense Wireless Controller</strong> (or DUALSHOCK 4).',
+          '<strong>Wake it here.</strong> Come back to this page and press the <kbd>PS</kbd> button once. It is detected automatically.'
+        ];
+      }
+      if (platform === 'android') {
+        return [
+          '<strong>Enter pairing mode.</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> together for about 5 seconds, until the light bar double-flashes blue.',
+          '<strong>Pair in Android.</strong> Open <strong>Settings → Bluetooth</strong> and tap <strong>DualSense Wireless Controller</strong>.',
+          '<strong>Wake it here.</strong> Return to this page and press the <kbd>PS</kbd> button once. It is detected automatically.'
+        ];
+      }
+      return [
+        '<strong>Wired is fastest.</strong> Plug in with USB-C and press the <kbd>PS</kbd> button — no pairing needed. This is the lowest-latency option.',
+        '<strong>Or pair over Bluetooth.</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> for about 5 seconds until the light bar double-flashes blue, then pair it in your computer Bluetooth settings.',
+        '<strong>Wake it here.</strong> Press the <kbd>PS</kbd> button once. Keep this page open — detection is automatic.'
+      ];
+    }
+
+    if (platform === 'ios') {
+      return [
+        '<strong>Enter pairing mode.</strong> Hold the <kbd>Pair</kbd> button on top of the controller until the Xbox logo flashes quickly.',
+        '<strong>Pair on iPhone or iPad.</strong> Open <strong>Settings → Bluetooth</strong> and tap <strong>Xbox Wireless Controller</strong>.',
+        '<strong>Wake it here.</strong> Come back to this page and press the <kbd>Xbox</kbd> button once. It is detected automatically.'
+      ];
+    }
+    if (platform === 'android') {
+      return [
+        '<strong>Enter pairing mode.</strong> Hold the <kbd>Pair</kbd> button on top of the controller until the Xbox logo flashes quickly.',
+        '<strong>Pair in Android.</strong> Open <strong>Settings → Bluetooth</strong> and tap <strong>Xbox Wireless Controller</strong>.',
+        '<strong>Wake it here.</strong> Return to this page and press the <kbd>Xbox</kbd> button once. It is detected automatically.'
+      ];
+    }
+    return [
+      '<strong>Wired or dongle is fastest.</strong> Plug in USB-C or a 2.4 GHz receiver and press the <kbd>Xbox</kbd> button. No pairing needed.',
+      '<strong>Or pair over Bluetooth.</strong> Hold the <kbd>Pair</kbd> button on top until the Xbox logo flashes quickly, then pair it in your computer Bluetooth settings.',
+      '<strong>Wake it here.</strong> Press the <kbd>Xbox</kbd> button once. Keep this page open — detection is automatic.'
+    ];
+  }
+
+  function connectorTroubleHtml() {
+    return '<details class="connector-trouble">' +
+      '<summary>Still not showing up?</summary>' +
+      '<div class="connector-trouble-body">' +
+        '<p><strong>It may still be connected elsewhere.</strong> If the controller is linked to a PS5, PC or another phone, it may not advertise for pairing. Unplug the other device or turn its Bluetooth off.</p>' +
+        '<p><strong>Reset pairing and retry.</strong> On DualSense, hold <kbd>PS</kbd> + <kbd>Create</kbd> for about 10 seconds until the light bar flashes, then pair again. On Xbox, hold <kbd>Pair</kbd> until the logo flashes quickly.</p>' +
+        '<p><strong>Browser support.</strong> This page uses the browser Gamepad API. If the in-app browser does not detect it, open the page in Chrome or Edge on a computer, or Safari on iPhone or iPad. Rumble is strongest on desktop Chromium.</p>' +
+        '<p><strong>Zero-hassle option.</strong> On a computer, plug the controller in with USB-C and press its home button.</p>' +
+      '</div>' +
+    '</details>';
+  }
+
+  function connectorIdleHtml() {
+    const platform = connector.platform;
+    const brand = connector.brand;
+    const platformTabs = Object.keys(CONNECTOR_PLATFORMS).map((key) =>
+      '<button class="connector-tab' + (key === platform ? ' is-active' : '') + '" type="button" data-connector-platform="' + key +
+      '" aria-pressed="' + (key === platform ? 'true' : 'false') + '">' + CONNECTOR_PLATFORMS[key].tab + '</button>'
+    ).join('');
+    const brandTabs = Object.keys(CONNECTOR_BRANDS).map((key) =>
+      '<button class="connector-tab' + (key === brand ? ' is-active' : '') + '" type="button" data-connector-brand="' + key +
+      '" aria-pressed="' + (key === brand ? 'true' : 'false') + '">' + CONNECTOR_BRANDS[key].tab + '</button>'
+    ).join('');
+    const steps = connectorSteps(platform, brand).map((step, index) =>
+      '<li class="connector-step"><span>' + (index + 1) + '</span><p>' + step + '</p></li>'
+    ).join('');
+
+    return '<div class="connector connector-anim">' +
+      '<div class="connector-head">' +
+        '<span class="eyebrow"><span class="eyebrow-dot"></span> Controller connector</span>' +
+        '<h2 id="connectorTitle">Connect a controller in 3 steps</h2>' +
+        '<p>Pick your device and controller. ZeroDelay listens for it right here and flips to ready the moment it appears.</p>' +
+      '</div>' +
+      '<div class="connector-controls">' +
+        '<div class="connector-control-group">' +
+          '<span class="connector-control-label">Your device</span>' +
+          '<div class="connector-tabs" role="group" aria-label="Device type">' + platformTabs + '</div>' +
+        '</div>' +
+        '<div class="connector-control-group">' +
+          '<span class="connector-control-label">Controller</span>' +
+          '<div class="connector-tabs" role="group" aria-label="Controller type">' + brandTabs + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="connector-body-grid">' +
+        '<div class="connector-visual">' +
+          '<div class="connector-orbit">' +
+            '<span class="connector-ring r1"></span><span class="connector-ring r2"></span><span class="connector-ring r3"></span>' +
+            '<div class="connector-glyph">' + GAMEPAD_GLYPH + '</div>' +
+          '</div>' +
+          '<div class="connector-meta">' +
+            '<span class="connector-visual-label">Listening for ' + CONNECTOR_BRANDS[brand].listening + '</span>' +
+            '<span class="connector-visual-sub">Searching now</span>' +
+          '</div>' +
+        '</div>' +
+        '<ol class="connector-steps">' + steps + '</ol>' +
+      '</div>' +
+      '<div class="connector-foot">' +
+        '<div class="connector-listen"><span class="status-dot"></span><span><strong>Listening right now.</strong> Leave this open and press a button on the controller.</span></div>' +
+        '<div class="connector-foot-actions"><button class="btn btn-quiet btn-sm" type="button" data-connector-action="close">Close</button></div>' +
+      '</div>' +
+      '<p class="connector-hint">' + escapeHtml(CONNECTOR_PLATFORMS[platform].note) + '</p>' +
+      connectorTroubleHtml() +
+    '</div>';
+  }
+
+  function connectorSuccessHtml(pad) {
+    const desc = describeGamepad(pad);
+    const hasRumble = vibrationCapability(pad);
+    const pills =
+      '<span class="info-pill is-on">' + escapeHtml(desc.family) + '</span>' +
+      '<span class="info-pill">' + (pad.mapping === 'standard' ? 'Standard mapping' : 'Raw mapping') + '</span>' +
+      '<span class="info-pill ' + (hasRumble ? 'is-on' : 'is-off') + '">' + (hasRumble ? 'Rumble ready' : 'Rumble not exposed') + '</span>' +
+      '<span class="info-pill">0 ms added</span>';
+
+    let pick = '';
+    if (state.pads.length > 1) {
+      pick = '<div class="connector-pick">' +
+        '<span class="connector-control-label">Active controller</span>' +
+        '<div class="connector-pick-row">' + state.pads.map((p) => {
+          const d = describeGamepad(p);
+          const active = p.index === state.activeIndex;
+          return '<button class="pick-chip' + (active ? ' is-active' : '') + '" type="button" data-connector-pick="' + p.index +
+            '" aria-pressed="' + (active ? 'true' : 'false') + '"><span class="status-dot"></span>' + escapeHtml(d.model) + ' · #' + (p.index + 1) + '</button>';
+        }).join('') + '</div>' +
+      '</div>';
+    }
+
+    let hint;
+    if (!hasRumble) {
+      hint = 'This browser or connection is not exposing rumble. Drift Eraser will still run the guided sweep and software calibration.';
+    } else if (connector.platform === 'ios' || connector.platform === 'android') {
+      hint = 'Rumble support on phones varies by browser and connection.';
+    } else {
+      hint = 'Rumble is ready. Use the Drift Eraser to vibrate the sticks and tune out drift.';
+    }
+
+    return '<div class="connector-success connector-anim">' +
+      '<div class="success-mark">' + CHECK_GLYPH + '</div>' +
+      '<div class="connector-head">' +
+        '<span class="eyebrow"><span class="eyebrow-dot lime"></span> Controller connected</span>' +
+        '<h2 id="connectorTitle">' + escapeHtml(desc.model) + ' is ready</h2>' +
+        '<p>' + escapeHtml(desc.family) + ' is live. ZeroDelay reads raw input every frame with zero smoothing.</p>' +
+      '</div>' +
+      '<div class="success-pills">' + pills + '</div>' +
+      pick +
+      '<div class="connector-actions-row">' +
+        '<button class="btn btn-primary" type="button" data-connector-action="autotune">Auto-Tune this controller</button>' +
+        '<button class="btn btn-ghost" type="button" data-connector-action="drift">Open Drift Eraser</button>' +
+        '<button class="btn btn-quiet" type="button" data-connector-action="close">Done</button>' +
+      '</div>' +
+      '<div class="connector-foot">' +
+        '<div class="connector-listen is-found"><span class="status-dot"></span><span><strong>Connected and detecting input.</strong> Tap the controller badge any time for these options.</span></div>' +
+      '</div>' +
+      '<p class="connector-hint">' + escapeHtml(hint) + '</p>' +
+      connectorTroubleHtml() +
+    '</div>';
+  }
+
+  function renderConnector() {
+    if (!connector.open) return;
+    const body = $('#connectorBody');
+    if (!body) return;
+    const pad = getActivePad();
+    const key = pad
+      ? 'ok|' + state.padSignature + '|' + (vibrationBroken ? '1' : '0')
+      : 'idle|' + connector.platform + '|' + connector.brand;
+    if (key === connector.lastKey) return;
+    connector.lastKey = key;
+    body.innerHTML = pad ? connectorSuccessHtml(pad) : connectorIdleHtml();
+  }
+
+  function updateConnectorButton(pad) {
+    const btn = $('#connBadge');
+    const text = $('#connText');
+    if (!btn || !text) return;
+    const compact = window.matchMedia && window.matchMedia('(max-width: 720px)').matches;
+    let label;
+    if (pad) {
+      const desc = describeGamepad(pad);
+      label = compact ? desc.family + ' ready' : desc.family + ' connected';
+    } else {
+      label = compact ? 'Connect' : 'Connect controller';
+    }
+    setText(text, label);
+    btn.title = pad ? 'Controller connected — tap for options' : 'Connect a controller';
+  }
+
+  function openConnector() {
+    if (connector.open) return;
+    connector.open = true;
+    connector.lastKey = '';
+    connector.lastFocus = document.activeElement && typeof document.activeElement.focus === 'function'
+      ? document.activeElement : null;
+    const modal = $('#connectModal');
+    if (modal) modal.hidden = false;
+    document.body.classList.add('modal-open');
+    state.lastPadScan = 0;
+    scanGamepads(true);
+    renderConnector();
+    const closeBtn = $('#connectorClose');
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+    window.clearInterval(connector.pollTimer);
+    connector.pollTimer = window.setInterval(() => {
+      if (!connector.open) return;
+      state.lastPadScan = 0;
+      scanGamepads(true);
+    }, 350);
+  }
+
+  function closeConnector() {
+    if (!connector.open) return;
+    connector.open = false;
+    window.clearInterval(connector.pollTimer);
+    connector.pollTimer = 0;
+    const modal = $('#connectModal');
+    if (modal) modal.hidden = true;
+    document.body.classList.remove('modal-open');
+    const target = connector.lastFocus;
+    connector.lastFocus = null;
+    if (target && document.contains(target) && typeof target.focus === 'function') {
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function selectController(index) {
+    if (!Number.isFinite(index)) return;
+    state.activeIndex = index;
+    state.activePadKey = '';
+    state.lastPadScan = 0;
+    vibrationBroken = false;
+    telemetryReset();
+    clearTrails();
+    state.latest = null;
+    scanGamepads(true);
+    state.lastUiAt = 0;
+  }
+
+  function handleConnectorAction(action) {
+    if (action === 'close') {
+      closeConnector();
+    } else if (action === 'autotune') {
+      closeConnector();
+      if (state.tab !== 'optimizer') switchTab('optimizer');
+      startAutoTune();
+    } else if (action === 'drift') {
+      closeConnector();
+      if (state.tab !== 'drift') switchTab('drift');
+    }
+  }
+
+  /* ------------------------------------------------------------------------
      Navigation
      ------------------------------------------------------------------------ */
 
@@ -2243,6 +2546,50 @@
     });
     $('#heroDriftBtn').addEventListener('click', () => switchTab('drift'));
 
+    $('#connBadge').addEventListener('click', openConnector);
+    $('#sideStatus').addEventListener('click', openConnector);
+    $('#labConnectBtn').addEventListener('click', openConnector);
+    $('#connectorClose').addEventListener('click', closeConnector);
+
+    $('#connectModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        closeConnector();
+        return;
+      }
+      const platformBtn = e.target.closest('[data-connector-platform]');
+      if (platformBtn) {
+        const next = platformBtn.dataset.connectorPlatform;
+        if (CONNECTOR_PLATFORMS[next] && next !== connector.platform) {
+          connector.platform = next;
+          connector.lastKey = '';
+          renderConnector();
+          const tab = document.querySelector('[data-connector-platform="' + next + '"]');
+          if (tab) tab.focus({ preventScroll: true });
+        }
+        return;
+      }
+      const brandBtn = e.target.closest('[data-connector-brand]');
+      if (brandBtn) {
+        const next = brandBtn.dataset.connectorBrand;
+        if (CONNECTOR_BRANDS[next] && next !== connector.brand) {
+          connector.brand = next;
+          connector.lastKey = '';
+          renderConnector();
+          const tab = document.querySelector('[data-connector-brand="' + next + '"]');
+          if (tab) tab.focus({ preventScroll: true });
+        }
+        return;
+      }
+      const pickBtn = e.target.closest('[data-connector-pick]');
+      if (pickBtn) {
+        const index = Number(pickBtn.dataset.connectorPick);
+        if (Number.isFinite(index)) selectController(index);
+        return;
+      }
+      const actionBtn = e.target.closest('[data-connector-action]');
+      if (actionBtn) handleConnectorAction(actionBtn.dataset.connectorAction);
+    });
+
     $('#presetChips').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-preset]');
       if (btn) applyPreset(btn.dataset.preset);
@@ -2322,7 +2669,7 @@
     $('#rumbleTestBtn').addEventListener('click', () => {
       const gp = getActivePad();
       if (!gp) {
-        toast('Connect a controller first.');
+        openConnector();
         return;
       }
       if (!vibrationCapability(gp)) {
@@ -2337,17 +2684,7 @@
     $('#controllerSelect').addEventListener('change', (e) => {
       const value = e.target.value;
       if (value === '') return;
-      const index = Number(value);
-      if (!Number.isFinite(index)) return;
-      state.activeIndex = index;
-      state.activePadKey = '';
-      state.lastPadScan = 0;
-      vibrationBroken = false;
-      telemetryReset();
-      clearTrails();
-      state.latest = null;
-      scanGamepads(true);
-      state.lastUiAt = 0;
+      selectController(Number(value));
     });
 
     window.addEventListener('gamepadconnected', () => {
@@ -2368,6 +2705,11 @@
 
     window.addEventListener('resize', () => {
       drawCurveChart();
+      updateConnectorButton(getActivePad());
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && connector.open) closeConnector();
     });
 
     let hiddenAt = 0;

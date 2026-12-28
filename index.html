@@ -49,13 +49,14 @@
 
       <div class="sidebar-spacer"></div>
 
-      <div class="side-status" id="sideStatus">
+      <button class="side-status" id="sideStatus" type="button" aria-haspopup="dialog" aria-controls="connectModal">
         <span class="status-dot" id="sideStatusDot"></span>
-        <div class="side-status-text">
+        <span class="side-status-text">
           <strong id="sideStatusName">No controller</strong>
-          <span id="sideStatusMeta">Press a button to wake it</span>
-        </div>
-      </div>
+          <span id="sideStatusMeta">Tap to connect a controller</span>
+        </span>
+        <svg class="side-status-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <p class="side-note">Runs locally in your browser. Nothing leaves this device.</p>
     </aside>
 
@@ -81,10 +82,10 @@
           <select id="controllerSelect" class="pad-select" aria-label="Active controller">
             <option value="">No controller detected</option>
           </select>
-          <div class="conn-badge" id="connBadge">
+          <button class="conn-badge" id="connBadge" type="button" aria-haspopup="dialog" aria-controls="connectModal">
             <span class="status-dot" id="connDot"></span>
-            <span id="connText">Waiting for controller</span>
-          </div>
+            <span id="connText">Connect controller</span>
+          </button>
         </div>
       </header>
 
@@ -354,6 +355,7 @@
           <div class="empty-banner" id="labNoPad">
             <span class="status-dot"></span>
             <div><strong>No controller detected.</strong> Connect a controller by USB or Bluetooth, then press any button.</div>
+            <button class="btn btn-ghost btn-sm" id="labConnectBtn" type="button">Connect controller</button>
           </div>
 
           <div class="lab-grid">
@@ -483,6 +485,15 @@
       <span>Guide</span>
     </button>
   </nav>
+
+  <div class="modal-backdrop" id="connectModal" hidden>
+    <div class="modal-card" id="connectModalCard" role="dialog" aria-modal="true" aria-labelledby="connectorTitle">
+      <button class="modal-close" id="connectorClose" type="button" aria-label="Close controller connector">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <div id="connectorBody"></div>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
