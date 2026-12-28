@@ -682,6 +682,9 @@ body.modal-open { overflow: hidden; }
 .connector-head { padding-right: 38px; }
 .connector-head h2 { font-size: clamp(23px, 3.4vw, 30px); font-weight: 760; letter-spacing: -0.035em; line-height: 1.1; margin: 10px 0 8px; }
 .connector-head p { font-size: 13.2px; color: var(--muted); line-height: 1.6; max-width: 520px; }
+.connector-quick { display: flex; align-items: flex-start; gap: 9px; margin-top: 14px; padding: 11px 13px; border-radius: 12px; background: rgba(var(--lime-rgb), 0.065); border: 1px solid rgba(var(--lime-rgb), 0.22); font-size: 12.4px; color: #dbe8cf; line-height: 1.5; }
+.connector-quick strong { color: var(--lime); font-weight: 670; }
+.quick-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px rgba(var(--lime-rgb), 0.7); margin-top: 5px; animation: pulseDot 1.2s ease-in-out infinite; }
 .connector-controls { display: flex; flex-wrap: wrap; gap: 14px 18px; margin-top: 18px; }
 .connector-control-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
 .connector-control-label { font-size: 10px; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; color: var(--faint); }

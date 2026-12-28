@@ -246,29 +246,25 @@
   let vibrationBroken = false;
 
   const BUTTON_LABELS = [
-    'Cross / A', 'Circle / B', 'Square / X', 'Triangle / Y',
-    'L1 / LB', 'R1 / RB', 'L2 / LT', 'R2 / RT',
-    'Create / Back', 'Options / Start', 'L3', 'R3',
-    'D-Pad Up', 'D-Pad Down', 'D-Pad Left', 'D-Pad Right', 'Home'
+    'Cross', 'Circle', 'Square', 'Triangle',
+    'L1', 'R1', 'L2', 'R2',
+    'Create', 'Options', 'L3', 'R3',
+    'D-Pad Up', 'D-Pad Down', 'D-Pad Left', 'D-Pad Right', 'PS Button'
   ];
 
   function describeGamepad(gp) {
-    const id = gp && gp.id ? String(gp.id) : 'Gamepad';
+    const id = gp && gp.id ? String(gp.id) : 'PlayStation Controller';
     const compact = id.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
-    let family = 'Standard gamepad';
-    let model = compact || 'Gamepad';
+    let family = 'PlayStation';
+    let model = compact || 'PlayStation Controller';
     if (/dualsense|0ce6|ps5/i.test(id)) {
       family = 'DualSense'; model = 'DualSense';
     } else if (/dualshock|054c.*09cc|ps4/i.test(id)) {
       family = 'DualShock'; model = 'DualShock 4';
     } else if (/wireless controller/i.test(id)) {
       family = 'PlayStation'; model = 'PlayStation Controller';
-    } else if (/xbox|xinput|045e/i.test(id)) {
-      family = 'Xbox'; model = compact || 'Xbox Controller';
-    } else if (/nintendo|switch|pro controller|joy-con/i.test(id)) {
-      family = 'Nintendo'; model = compact || 'Switch Controller';
     }
-    model = model.replace(/^standard gamepad\s*/i, '').trim() || 'Gamepad';
+    model = model.replace(/^standard gamepad\s*/i, '').trim() || 'PlayStation Controller';
     return { family, model: model.slice(0, 48), id };
   }
 
@@ -2140,11 +2136,6 @@
     }
   };
 
-  const CONNECTOR_BRANDS = {
-    playstation: { tab: 'PlayStation', listening: 'a PlayStation controller' },
-    xbox: { tab: 'Xbox / Other', listening: 'an Xbox or other controller' }
-  };
-
   const GAMEPAD_GLYPH = '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">' +
     '<path d="M9.5 10.5h13a6 6 0 0 1 5.8 7.5l-1.1 4.4a3.3 3.3 0 0 1-5.8 1.2L19.2 21h-6.4l-2.2 2.6a3.3 3.3 0 0 1-5.8-1.2l-1.1-4.4a6 6 0 0 1 5.8-7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>' +
     '<path d="M11 14.8v4.4M8.8 17h4.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>' +
@@ -2155,53 +2146,30 @@
   const connector = {
     open: false,
     platform: detectPlatform(),
-    brand: 'playstation',
     lastKey: '',
     lastFocus: null,
     pollTimer: 0
   };
 
-  function connectorSteps(platform, brand) {
-    if (brand === 'playstation') {
-      if (platform === 'ios') {
-        return [
-          '<strong>Enter pairing mode.</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> together for about 5 seconds, until the light bar double-flashes blue.',
-          '<strong>Pair on iPhone or iPad.</strong> Open <strong>Settings → Bluetooth</strong> and tap <strong>DualSense Wireless Controller</strong> (or DUALSHOCK 4).',
-          '<strong>Wake it here.</strong> Come back to this page and press the <kbd>PS</kbd> button once. It is detected automatically.'
-        ];
-      }
-      if (platform === 'android') {
-        return [
-          '<strong>Enter pairing mode.</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> together for about 5 seconds, until the light bar double-flashes blue.',
-          '<strong>Pair in Android.</strong> Open <strong>Settings → Bluetooth</strong> and tap <strong>DualSense Wireless Controller</strong>.',
-          '<strong>Wake it here.</strong> Return to this page and press the <kbd>PS</kbd> button once. It is detected automatically.'
-        ];
-      }
-      return [
-        '<strong>Wired is fastest.</strong> Plug in with USB-C and press the <kbd>PS</kbd> button — no pairing needed. This is the lowest-latency option.',
-        '<strong>Or pair over Bluetooth.</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> for about 5 seconds until the light bar double-flashes blue, then pair it in your computer Bluetooth settings.',
-        '<strong>Wake it here.</strong> Press the <kbd>PS</kbd> button once. Keep this page open — detection is automatic.'
-      ];
-    }
-
+  function connectorSteps(platform) {
     if (platform === 'ios') {
       return [
-        '<strong>Enter pairing mode.</strong> Hold the <kbd>Pair</kbd> button on top of the controller until the Xbox logo flashes quickly.',
-        '<strong>Pair on iPhone or iPad.</strong> Open <strong>Settings → Bluetooth</strong> and tap <strong>Xbox Wireless Controller</strong>.',
-        '<strong>Wake it here.</strong> Come back to this page and press the <kbd>Xbox</kbd> button once. It is detected automatically.'
+        '<strong>Already paired? Just wake it.</strong> Press the <kbd>PS</kbd> button once. If it is connected in <strong>Settings → Bluetooth</strong>, this page connects to it automatically — no need to pair again.',
+        '<strong>Pairing for the first time?</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> for about 5 seconds, until the light bar double-flashes blue. Then open <strong>Settings → Bluetooth</strong> and tap <strong>DualSense Wireless Controller</strong> (or <strong>DUALSHOCK 4</strong>).',
+        '<strong>Come back and press the <kbd>PS</kbd> button once.</strong> Keep this screen open. Detection is automatic and takes over the moment the controller appears.'
       ];
     }
     if (platform === 'android') {
       return [
-        '<strong>Enter pairing mode.</strong> Hold the <kbd>Pair</kbd> button on top of the controller until the Xbox logo flashes quickly.',
-        '<strong>Pair in Android.</strong> Open <strong>Settings → Bluetooth</strong> and tap <strong>Xbox Wireless Controller</strong>.',
-        '<strong>Wake it here.</strong> Return to this page and press the <kbd>Xbox</kbd> button once. It is detected automatically.'
+        '<strong>Already paired? Just wake it.</strong> Press the <kbd>PS</kbd> button once. If Android Bluetooth already knows the controller, this page connects to it automatically — no need to pair again.',
+        '<strong>Pairing for the first time?</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> for about 5 seconds, until the light bar double-flashes blue. Open <strong>Settings → Bluetooth</strong> and tap <strong>DualSense Wireless Controller</strong> (or <strong>DUALSHOCK 4</strong>).',
+        '<strong>Return here and press the <kbd>PS</kbd> button once.</strong> Keep this screen open. Detection is automatic.'
       ];
     }
     return [
-      '<strong>Wired or dongle is fastest.</strong> Plug in USB-C or a 2.4 GHz receiver and press the <kbd>Xbox</kbd> button. No pairing needed.',
-      '<strong>Or pair over Bluetooth.</strong> Hold the <kbd>Pair</kbd> button on top until the Xbox logo flashes quickly, then pair it in your computer Bluetooth settings.',
-      '<strong>Wake it here.</strong> Press the <kbd>Xbox</kbd> button once. Keep this page open — detection is automatic.'
+      '<strong>Wired is fastest.</strong> Plug in with USB-C and press the <kbd>PS</kbd> button — no pairing needed. This is the lowest-latency option.',
+      '<strong>Already paired over Bluetooth? Just press the <kbd>PS</kbd> button once.</strong> This page detects it automatically. Pairing fresh? Hold <kbd>PS</kbd> + <kbd>Create</kbd> for about 5 seconds until the light bar double-flashes blue, then pair it in your computer Bluetooth settings.',
+      '<strong>Wake it here.</strong> Keep this screen open and press the <kbd>PS</kbd> button if you have not already. Detection is automatic.'
     ];
   }
 
@@ -2209,43 +2177,38 @@
     return '<details class="connector-trouble">' +
       '<summary>Still not showing up?</summary>' +
       '<div class="connector-trouble-body">' +
-        '<p><strong>It may still be connected elsewhere.</strong> If the controller is linked to a PS5, PC or another phone, it may not advertise for pairing. Unplug the other device or turn its Bluetooth off.</p>' +
-        '<p><strong>Reset pairing and retry.</strong> On DualSense, hold <kbd>PS</kbd> + <kbd>Create</kbd> for about 10 seconds until the light bar flashes, then pair again. On Xbox, hold <kbd>Pair</kbd> until the logo flashes quickly.</p>' +
-        '<p><strong>Browser support.</strong> This page uses the browser Gamepad API. If the in-app browser does not detect it, open the page in Chrome or Edge on a computer, or Safari on iPhone or iPad. Rumble is strongest on desktop Chromium.</p>' +
-        '<p><strong>Zero-hassle option.</strong> On a computer, plug the controller in with USB-C and press its home button.</p>' +
+        '<p><strong>It may still be connected elsewhere.</strong> If the controller is linked to a PS5 or another device, unplug that device or turn its Bluetooth off so the controller can connect here.</p>' +
+        '<p><strong>Already paired but not showing?</strong> Press the <kbd>PS</kbd> button once to wake the controller. If the in-app browser still sees nothing, open this page in Safari on iPhone or iPad, or Chrome or Edge on a computer.</p>' +
+        '<p><strong>Reset pairing and retry.</strong> Hold <kbd>PS</kbd> + <kbd>Create</kbd> for about 10 seconds until the light bar flashes, then pair again in Bluetooth settings.</p>' +
+        '<p><strong>Browser support.</strong> This page uses the browser Gamepad API. Rumble and raw timing are strongest in Chromium browsers; on iPhone and iPad, rumble may not be available.</p>' +
       '</div>' +
     '</details>';
   }
 
   function connectorIdleHtml() {
     const platform = connector.platform;
-    const brand = connector.brand;
     const platformTabs = Object.keys(CONNECTOR_PLATFORMS).map((key) =>
       '<button class="connector-tab' + (key === platform ? ' is-active' : '') + '" type="button" data-connector-platform="' + key +
       '" aria-pressed="' + (key === platform ? 'true' : 'false') + '">' + CONNECTOR_PLATFORMS[key].tab + '</button>'
     ).join('');
-    const brandTabs = Object.keys(CONNECTOR_BRANDS).map((key) =>
-      '<button class="connector-tab' + (key === brand ? ' is-active' : '') + '" type="button" data-connector-brand="' + key +
-      '" aria-pressed="' + (key === brand ? 'true' : 'false') + '">' + CONNECTOR_BRANDS[key].tab + '</button>'
-    ).join('');
-    const steps = connectorSteps(platform, brand).map((step, index) =>
+    const steps = connectorSteps(platform).map((step, index) =>
       '<li class="connector-step"><span>' + (index + 1) + '</span><p>' + step + '</p></li>'
     ).join('');
+    const quickTip = (platform === 'ios' || platform === 'android')
+      ? '<strong>Already connected to your phone by Bluetooth?</strong> Just press the PS button once and stay on this screen. It connects here automatically.'
+      : '<strong>Already connected by USB or Bluetooth?</strong> Just press the PS button once and stay on this screen. It connects here automatically.';
 
     return '<div class="connector connector-anim">' +
       '<div class="connector-head">' +
         '<span class="eyebrow"><span class="eyebrow-dot"></span> Controller connector</span>' +
-        '<h2 id="connectorTitle">Connect a controller in 3 steps</h2>' +
-        '<p>Pick your device and controller. ZeroDelay listens for it right here and flips to ready the moment it appears.</p>' +
+        '<h2 id="connectorTitle">Connect your PlayStation controller</h2>' +
+        '<p>For DualSense and DualShock 4. Already paired with this device? ZeroDelay picks it up as soon as you wake it — no re-pairing needed.</p>' +
       '</div>' +
+      '<div class="connector-quick"><span class="quick-dot"></span><span>' + quickTip + '</span></div>' +
       '<div class="connector-controls">' +
         '<div class="connector-control-group">' +
           '<span class="connector-control-label">Your device</span>' +
           '<div class="connector-tabs" role="group" aria-label="Device type">' + platformTabs + '</div>' +
-        '</div>' +
-        '<div class="connector-control-group">' +
-          '<span class="connector-control-label">Controller</span>' +
-          '<div class="connector-tabs" role="group" aria-label="Controller type">' + brandTabs + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="connector-body-grid">' +
@@ -2255,14 +2218,14 @@
             '<div class="connector-glyph">' + GAMEPAD_GLYPH + '</div>' +
           '</div>' +
           '<div class="connector-meta">' +
-            '<span class="connector-visual-label">Listening for ' + CONNECTOR_BRANDS[brand].listening + '</span>' +
+            '<span class="connector-visual-label">Listening for a PlayStation controller</span>' +
             '<span class="connector-visual-sub">Searching now</span>' +
           '</div>' +
         '</div>' +
         '<ol class="connector-steps">' + steps + '</ol>' +
       '</div>' +
       '<div class="connector-foot">' +
-        '<div class="connector-listen"><span class="status-dot"></span><span><strong>Listening right now.</strong> Leave this open and press a button on the controller.</span></div>' +
+        '<div class="connector-listen"><span class="status-dot"></span><span><strong>Listening right now.</strong> Press the PS button once. A controller already paired to this device is picked up automatically.</span></div>' +
         '<div class="connector-foot-actions"><button class="btn btn-quiet btn-sm" type="button" data-connector-action="close">Close</button></div>' +
       '</div>' +
       '<p class="connector-hint">' + escapeHtml(CONNECTOR_PLATFORMS[platform].note) + '</p>' +
@@ -2330,7 +2293,7 @@
     const pad = getActivePad();
     const key = pad
       ? 'ok|' + state.padSignature + '|' + (vibrationBroken ? '1' : '0')
-      : 'idle|' + connector.platform + '|' + connector.brand;
+      : 'idle|' + connector.platform;
     if (key === connector.lastKey) return;
     connector.lastKey = key;
     body.innerHTML = pad ? connectorSuccessHtml(pad) : connectorIdleHtml();
@@ -2371,7 +2334,7 @@
       if (!connector.open) return;
       state.lastPadScan = 0;
       scanGamepads(true);
-    }, 350);
+    }, 200);
   }
 
   function closeConnector() {
@@ -2564,18 +2527,6 @@
           connector.lastKey = '';
           renderConnector();
           const tab = document.querySelector('[data-connector-platform="' + next + '"]');
-          if (tab) tab.focus({ preventScroll: true });
-        }
-        return;
-      }
-      const brandBtn = e.target.closest('[data-connector-brand]');
-      if (brandBtn) {
-        const next = brandBtn.dataset.connectorBrand;
-        if (CONNECTOR_BRANDS[next] && next !== connector.brand) {
-          connector.brand = next;
-          connector.lastKey = '';
-          renderConnector();
-          const tab = document.querySelector('[data-connector-brand="' + next + '"]');
           if (tab) tab.focus({ preventScroll: true });
         }
         return;
