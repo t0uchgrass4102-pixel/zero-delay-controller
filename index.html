@@ -143,6 +143,44 @@
             </div>
           </div>
 
+          <div class="drift-monitor-grid" aria-label="L3 and R3 stick drift monitor">
+            <div class="card drift-card" id="monitorCardLeft" data-level="idle">
+              <div class="drift-card-head">
+                <div class="drift-id">
+                  <span class="axis-tag">L3</span>
+                  <div><strong>Left stick drift</strong><span>Live resting scan</span></div>
+                </div>
+                <span class="drift-chip" id="monitorChipLeft">Waiting</span>
+              </div>
+              <div class="drift-readout">
+                <div class="drift-number"><strong id="monitorValueLeft">—</strong><span>resting drift</span></div>
+                <div class="drift-meter" aria-hidden="true"><i id="monitorMeterLeft"></i><b class="mark m1"></b><b class="mark m2"></b></div>
+              </div>
+              <div class="drift-detail" id="monitorDetailLeft">Connect a controller to scan L3 drift.</div>
+            </div>
+            <div class="card drift-card" id="monitorCardRight" data-level="idle">
+              <div class="drift-card-head">
+                <div class="drift-id">
+                  <span class="axis-tag r3">R3</span>
+                  <div><strong>Right stick drift</strong><span>Live resting scan</span></div>
+                </div>
+                <span class="drift-chip" id="monitorChipRight">Waiting</span>
+              </div>
+              <div class="drift-readout">
+                <div class="drift-number"><strong id="monitorValueRight">—</strong><span>resting drift</span></div>
+                <div class="drift-meter" aria-hidden="true"><i id="monitorMeterRight"></i><b class="mark m1"></b><b class="mark m2"></b></div>
+              </div>
+              <div class="drift-detail" id="monitorDetailRight">Connect a controller to scan R3 drift.</div>
+            </div>
+          </div>
+          <div class="drift-alert" id="driftAlert" hidden>
+            <div class="drift-alert-copy">
+              <span class="drift-alert-dot"></span>
+              <div><strong id="driftAlertTitle">Stick drift detected</strong><span id="driftAlertText"></span></div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="driftAlertBtn" type="button">Open Drift Eraser</button>
+          </div>
+
           <div class="workspace-grid">
             <div class="workspace-col">
               <div class="card live-card">
@@ -156,7 +194,7 @@
                 <div class="stick-stage-grid">
                   <div class="stick-stage">
                     <div class="stick-stage-head">
-                      <span class="stick-name">Left stick</span>
+                      <span class="stick-name">Left stick · L3</span>
                       <span class="stick-state" id="optLeftState">Idle</span>
                     </div>
                     <canvas id="optLeftCanvas" class="stick-canvas" aria-label="Left stick live output"></canvas>
@@ -167,7 +205,7 @@
                   </div>
                   <div class="stick-stage">
                     <div class="stick-stage-head">
-                      <span class="stick-name">Right stick</span>
+                      <span class="stick-name">Right stick · R3</span>
                       <span class="stick-state" id="optRightState">Idle</span>
                     </div>
                     <canvas id="optRightCanvas" class="stick-canvas" aria-label="Right stick live output"></canvas>
@@ -366,12 +404,12 @@
               </div>
               <div class="stick-stage-grid">
                 <div class="stick-stage">
-                  <div class="stick-stage-head"><span class="stick-name">Left stick</span><span class="stick-state" id="labLeftState">Idle</span></div>
+                  <div class="stick-stage-head"><span class="stick-name">Left stick · L3</span><span class="stick-state" id="labLeftState">Idle</span></div>
                   <canvas id="labLeftCanvas" class="stick-canvas" aria-label="Left stick raw input"></canvas>
                   <div class="readout-row single"><div><span>Raw X / Y</span><strong id="labLeftXY">0.000 / 0.000</strong></div></div>
                 </div>
                 <div class="stick-stage">
-                  <div class="stick-stage-head"><span class="stick-name">Right stick</span><span class="stick-state" id="labRightState">Idle</span></div>
+                  <div class="stick-stage-head"><span class="stick-name">Right stick · R3</span><span class="stick-state" id="labRightState">Idle</span></div>
                   <canvas id="labRightCanvas" class="stick-canvas" aria-label="Right stick raw input"></canvas>
                   <div class="readout-row single"><div><span>Raw X / Y</span><strong id="labRightXY">0.000 / 0.000</strong></div></div>
                 </div>

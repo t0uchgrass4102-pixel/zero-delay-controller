@@ -5,6 +5,7 @@ A zero-build, no-dependency controller tuning studio for the browser. Built for 
 ## What it does
 
 - **Controller connector** — a guided, device-aware sheet for iPhone/iPad, PC/Mac and Android. If a PlayStation controller is already paired by Bluetooth, just press the PS button once and the connector picks it up automatically; first-time pairing steps are included too.
+- **L3 / R3 drift monitor** — an always-on resting scan for the left (L3) and right (R3) sticks. It flags mild (2%+), moderate (6%+) and severe (12%+) drift, shows center offset and noise, notes whether your active profile already compensates it, and links straight to the Drift Eraser. Detection uses raw axes, so compensated drift is still reported.
 - **Optimizer** — live per-frame stick output, poll-rate / sample-age / jitter / render-loop telemetry, radial deadzones, outer thresholds, anti-deadzone, response curves, trigger tuning, center-bias correction, presets, local auto-save and JSON export.
 - **Auto-Tune** — guided 7-second calibration: 3 s rest capture finds center drift and noise, 4 s range pass maps stick and trigger travel, then applies bias correction and the tightest safe deadzone.
 - **Drift Eraser** — a 27-second vibration-assisted routine:

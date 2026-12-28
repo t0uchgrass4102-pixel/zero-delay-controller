@@ -307,6 +307,7 @@
       telemetryReset();
       clearTrails();
       state.latest = null;
+      resetDriftMonitor();
     }
 
     const sig = pads.map((p) => p.index + ':' + p.id).join('|') + '::' + state.activeIndex;
@@ -1152,6 +1153,219 @@
   }
 
   /* ------------------------------------------------------------------------
+     L3 / R3 stick drift monitor
+     ------------------------------------------------------------------------ */
+
+  const DRIFT_MONITOR = {
+    windowMs: 2400,
+    minSpanMs: 2200,
+    minSamples: 24,
+    restLimit: 0.45,
+    maxNoise: 0.06,
+    detect: 0.02,
+    moderate: 0.06,
+    severe: 0.12,
+    meterMax: 0.15,
+    evalEveryMs: 220,
+    toastCooldownMs: 45000
+  };
+
+  function classifyDrift(value) {
+    if (value >= DRIFT_MONITOR.severe) return 'severe';
+    if (value >= DRIFT_MONITOR.moderate) return 'moderate';
+    if (value >= DRIFT_MONITOR.detect) return 'mild';
+    return 'clear';
+  }
+
+  function makeDriftChannel(side) {
+    return { side, samples: [], status: 'idle', result: null, evaluatedAt: 0, lastToastAt: 0, span: 0 };
+  }
+
+  const driftMonitor = {
+    left: makeDriftChannel('left'),
+    right: makeDriftChannel('right')
+  };
+
+  function resetDriftMonitor() {
+    ['left', 'right'].forEach((side) => {
+      const channel = driftMonitor[side];
+      channel.samples.length = 0;
+      channel.status = 'idle';
+      channel.result = null;
+      channel.evaluatedAt = 0;
+      channel.lastToastAt = 0;
+      channel.span = 0;
+    });
+  }
+
+  function evaluateDriftChannel(channel, x, y, now) {
+    const monitor = DRIFT_MONITOR;
+    const mag = Math.hypot(x, y);
+
+    if (mag > monitor.restLimit) {
+      if (channel.samples.length) channel.samples.length = 0;
+      channel.status = 'moving';
+      channel.result = null;
+      channel.evaluatedAt = 0;
+      channel.span = 0;
+      return;
+    }
+
+    const cutoff = now - monitor.windowMs;
+    let drop = 0;
+    while (drop < channel.samples.length && channel.samples[drop].t < cutoff) drop++;
+    if (drop > 0) channel.samples.splice(0, drop);
+    channel.samples.push({ x, y, t: now });
+    const span = now - channel.samples[0].t;
+    channel.span = span;
+
+    if (span < monitor.minSpanMs || channel.samples.length < monitor.minSamples) {
+      channel.status = 'collecting';
+      channel.result = null;
+      return;
+    }
+    if (now - channel.evaluatedAt < monitor.evalEveryMs) return;
+    channel.evaluatedAt = now;
+
+    const n = channel.samples.length;
+    let sx = 0;
+    let sy = 0;
+    for (let i = 0; i < n; i++) {
+      sx += channel.samples[i].x;
+      sy += channel.samples[i].y;
+    }
+    const meanX = sx / n;
+    const meanY = sy / n;
+    const residuals = new Array(n);
+    const mags = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const sample = channel.samples[i];
+      residuals[i] = Math.hypot(sample.x - meanX, sample.y - meanY);
+      mags[i] = Math.hypot(sample.x, sample.y);
+    }
+    residuals.sort((a, b) => a - b);
+    mags.sort((a, b) => a - b);
+    const noise = quantileSorted(residuals, 0.95);
+    const drift = quantileSorted(mags, 0.95);
+
+    if (noise > monitor.maxNoise) {
+      channel.status = 'collecting';
+      channel.result = null;
+      return;
+    }
+
+    const severity = classifyDrift(drift);
+    const detected = severity !== 'clear';
+    channel.result = {
+      drift,
+      noise,
+      severity,
+      detected,
+      offset: Math.hypot(meanX, meanY),
+      biasX: meanX,
+      biasY: meanY,
+      samples: n,
+      span
+    };
+    channel.status = detected ? 'drift' : 'clear';
+
+    if (detected && now - channel.lastToastAt >= monitor.toastCooldownMs) {
+      channel.lastToastAt = now;
+      const tag = channel.side === 'left' ? 'L3 (left stick)' : 'R3 (right stick)';
+      toast(tag + ' drift detected: ' + fmtPct(drift, 1) + ' resting offset · ' + severity + '.');
+    }
+  }
+
+  function updateDriftMonitor(now, gp) {
+    if (!gp || !state.latest || !state.latest.connected) return;
+    const raw = state.latest.raw;
+    evaluateDriftChannel(driftMonitor.left, raw.left.x, raw.left.y, now);
+    evaluateDriftChannel(driftMonitor.right, raw.right.x, raw.right.y, now);
+  }
+
+  function driftCompensated(side, result) {
+    return !shapeStick(result.biasX, result.biasY, state.profile[side]).active;
+  }
+
+  function updateDriftMonitorUI(gp) {
+    const hasPad = !!gp && state.latest && state.latest.connected;
+    const detected = [];
+
+    ['left', 'right'].forEach((side) => {
+      const prefix = side === 'left' ? 'Left' : 'Right';
+      const tag = side === 'left' ? 'L3' : 'R3';
+      const channel = driftMonitor[side];
+      const card = $('#monitorCard' + prefix);
+      const chip = $('#monitorChip' + prefix);
+      const valueEl = $('#monitorValue' + prefix);
+      const meter = $('#monitorMeter' + prefix);
+      const detail = $('#monitorDetail' + prefix);
+
+      let level = 'idle';
+      let chipText = 'Waiting';
+      let valueText = '—';
+      let meterPct = 0;
+      let detailText = 'Connect a controller to scan ' + tag + ' drift.';
+
+      if (hasPad) {
+        if (channel.status === 'drift' && channel.result) {
+          const r = channel.result;
+          const fixed = driftCompensated(side, r);
+          level = r.severity;
+          chipText = 'Drift';
+          valueText = fmtPct(r.drift, 1);
+          meterPct = clamp(r.drift / DRIFT_MONITOR.meterMax, 0, 1) * 100;
+          detailText = r.severity.charAt(0).toUpperCase() + r.severity.slice(1) + ' drift · offset ' + fmtPct(r.offset, 1) +
+            ' · noise ±' + fmtPct(r.noise, 1) + ' · ' + (fixed ? 'compensated in your profile' : 'not compensated yet');
+          detected.push({ tag, drift: r.drift, fixed });
+        } else if (channel.status === 'clear' && channel.result) {
+          const r = channel.result;
+          level = 'clear';
+          chipText = 'Clear';
+          valueText = fmtPct(r.drift, 1);
+          meterPct = clamp(r.drift / DRIFT_MONITOR.meterMax, 0, 1) * 100;
+          detailText = 'Clear · center offset ' + fmtPct(r.offset, 1) + ' · noise ±' + fmtPct(r.noise, 1) + ' · under 2% threshold.';
+        } else if (channel.status === 'moving') {
+          level = 'checking';
+          chipText = 'In use';
+          detailText = tag + ' is moving. Release the stick to scan for drift.';
+        } else {
+          level = 'checking';
+          chipText = 'Scanning';
+          meterPct = clamp((channel.span || 0) / DRIFT_MONITOR.minSpanMs, 0, 1) * 100;
+          detailText = 'Hold ' + tag + ' free for a moment — reading the resting center.';
+        }
+      }
+
+      if (card) card.dataset.level = level;
+      setText(chip, chipText);
+      setText(valueEl, valueText);
+      if (meter) meter.style.width = meterPct.toFixed(1) + '%';
+      setText(detail, detailText);
+    });
+
+    const alertEl = $('#driftAlert');
+    if (!alertEl) return;
+    if (!hasPad || !detected.length) {
+      alertEl.hidden = true;
+      return;
+    }
+
+    alertEl.hidden = false;
+    const parts = detected.map((d) => d.tag + ' ' + fmtPct(d.drift, 1));
+    const anyUncompensated = detected.some((d) => !d.fixed);
+    setText($('#driftAlertTitle'), anyUncompensated ? 'Stick drift detected' : 'Stick drift detected — currently compensated');
+    setText($('#driftAlertText'), anyUncompensated
+      ? parts.join(' · ') + ' resting offset. Run Drift Eraser to vibrate L3 and R3 and apply a fresh software fix.'
+      : parts.join(' · ') + ' resting offset is already corrected by your active profile. Re-run Drift Eraser any time for a fresh hardware reset.');
+    const alertBtn = $('#driftAlertBtn');
+    if (alertBtn) {
+      alertBtn.textContent = anyUncompensated ? 'Open Drift Eraser' : 'Open Optimizer';
+      alertBtn.dataset.driftAlertAction = anyUncompensated ? 'drift' : 'optimizer';
+    }
+  }
+
+  /* ------------------------------------------------------------------------
      Auto-Tune
      ------------------------------------------------------------------------ */
 
@@ -1224,8 +1438,8 @@
       '<div class="at-head">' +
         '<div>' +
           '<span class="eyebrow"><span class="eyebrow-dot lime"></span> Guided calibration</span>' +
-          '<h3>Auto-Tune both sticks</h3>' +
-          '<p>Two short captures find each stick\'s true rest point, map its full range, then apply center-bias correction and the tightest safe deadzone.</p>' +
+          '<h3>Auto-Tune L3 and R3</h3>' +
+          '<p>Two short captures find each stick\'s true rest point, check it for drift, map its full range, then apply center-bias correction and the tightest safe deadzone.</p>' +
         '</div>' +
         '<button class="btn btn-primary" type="button" data-at="start">Start Auto-Tune</button>' +
       '</div>' +
@@ -1277,9 +1491,14 @@
     const biasCell = info.hasBias
       ? 'X ' + signedZero(info.biasX) + ' · Y ' + signedZero(info.biasY)
       : 'None needed';
+    const driftClass = classifyDrift(info.driftP95);
+    const driftCell = driftClass === 'clear'
+      ? 'None found · ' + fmtPct(info.driftP95, 1) + ' resting'
+      : fmtPct(info.driftP95, 1) + ' · ' + driftClass + ' drift';
     return '<div class="at-result-card">' +
       '<div class="at-result-title">' + title + '</div>' +
       '<dl>' +
+        '<div><dt>Drift found</dt><dd>' + driftCell + '</dd></div>' +
         '<div><dt>Deadzone</dt><dd>' + deltaCell(oldCfg.deadzone, info.deadzone, (v) => fmtPct(v)) + '</dd></div>' +
         '<div><dt>Outer threshold</dt><dd>' + deltaCell(oldCfg.outer, info.outer, (v) => fmtPct(v)) + '</dd></div>' +
         '<div><dt>Center bias</dt><dd>' + biasCell + '</dd></div>' +
@@ -1299,8 +1518,8 @@
       '<div class="at-head">' +
         '<div>' +
           '<span class="eyebrow"><span class="eyebrow-dot lime"></span> Calibration complete</span>' +
-          '<h3>Sticks calibrated</h3>' +
-          '<p>Measured rest points, drift and full range are folded into your tuning profile. The current response preset was kept.</p>' +
+          '<h3>L3 and R3 calibrated</h3>' +
+          '<p>Drift, rest points and full range were checked on both sticks and folded into your tuning profile. The current response preset was kept.</p>' +
         '</div>' +
         '<div class="at-done-actions">' +
           '<button class="btn btn-ghost btn-sm" type="button" data-at="restart">Run again</button>' +
@@ -1308,8 +1527,8 @@
         '</div>' +
       '</div>' +
       '<div class="at-result-grid">' +
-        autoTuneResultCard('Left stick', 'left', result) +
-        autoTuneResultCard('Right stick', 'right', result) +
+        autoTuneResultCard('L3 · Left stick', 'left', result) +
+        autoTuneResultCard('R3 · Right stick', 'right', result) +
       '</div>' +
       warningHtml;
   }
@@ -1500,11 +1719,11 @@
      ------------------------------------------------------------------------ */
 
   const DRIFT_PHASES = [
-    { id: 'baseline', label: 'Baseline', title: 'Read baseline drift', sub: 'Hands off both sticks. Measuring where they rest right now.', dur: 3 },
-    { id: 'loosen', label: 'Resonance', title: 'Resonance loosen', sub: 'Hold the controller normally. Both motors surge in opposing waves at maximum drive to free the stick mechanics.', dur: 6 },
-    { id: 'sweep', label: 'Full sweep', title: 'Full-range sweep', sub: 'Roll both sticks around their full outer edge in steady circles while light vibration keeps them moving.', dur: 8 },
-    { id: 'snap', label: 'Snap-back', title: 'Snap-back pulses', sub: 'Let go of both sticks completely. Strong pulses snap the springs back to true center.', dur: 6 },
-    { id: 'settle', label: 'Settle', title: 'Settle & measure', sub: 'Hands off. Vibration is off — reading the new resting drift.', dur: 4 }
+    { id: 'baseline', label: 'Baseline', title: 'Read baseline drift', sub: 'Hands off L3 and R3. Measuring where both sticks rest right now.', dur: 3 },
+    { id: 'loosen', label: 'Resonance', title: 'Resonance loosen', sub: 'Hold the controller normally. Both motors surge in opposing waves at maximum drive to free the L3 and R3 stick mechanics.', dur: 6 },
+    { id: 'sweep', label: 'Full sweep', title: 'Full-range sweep', sub: 'Roll L3 and R3 around their full outer edge in steady circles while light vibration keeps them moving.', dur: 8 },
+    { id: 'snap', label: 'Snap-back', title: 'Snap-back pulses', sub: 'Let go of L3 and R3 completely. Strong pulses snap the springs back to true center.', dur: 6 },
+    { id: 'settle', label: 'Settle', title: 'Settle & measure', sub: 'Hands off. Vibration is off — reading the new resting drift on L3 and R3.', dur: 4 }
   ];
   const DRIFT_TOTAL = DRIFT_PHASES.reduce((sum, p) => sum + p.dur, 0);
 
@@ -1856,8 +2075,8 @@
           '<div><span>Mechanical change</span><strong class="' + changeClass + '">' + changeText + '</strong><small>' + changeSub + '</small></div>' +
         '</div>' +
         '<div class="at-result-grid">' +
-          driftResultCard('Left stick', infoL, old.left) +
-          driftResultCard('Right stick', infoR, old.right) +
+          driftResultCard('L3 · Left stick', infoL, old.left) +
+          driftResultCard('R3 · Right stick', infoR, old.right) +
         '</div>' +
         (warnings.length
           ? '<div class="at-note"><strong>Heads-up:</strong> ' + warnings.map(escapeHtml).join(' ') + '</div>'
@@ -1924,17 +2143,27 @@
       setText($('#labLeftXY'), signedZero(raw.left.x) + ' / ' + signedZero(raw.left.y));
       setText($('#labRightXY'), signedZero(raw.right.x) + ' / ' + signedZero(raw.right.y));
 
-      const setStickBadge = (el, mag) => {
+      const setStickBadge = (el, side, mag) => {
         if (!el) return;
+        const channel = driftMonitor[side];
         let text = 'Rest';
         let cls = 'stick-state';
-        if (mag > 0.08) { text = 'Active'; cls += ' is-live'; }
-        else if (mag > 0.025) { text = 'Drift'; cls += ' is-drift'; }
+        if (channel.status === 'drift' && channel.result) {
+          text = 'Drift ' + fmtPct(channel.result.drift, 1);
+          cls += ' is-drift';
+        } else if (mag > 0.08 || channel.status === 'moving') {
+          text = 'Active';
+          cls += ' is-live';
+        } else if (channel.status === 'clear' && channel.result) {
+          text = 'Clear';
+        } else if (channel.status === 'collecting') {
+          text = 'Scanning';
+        }
         setText(el, text);
         if (el.className !== cls) el.className = cls;
       };
-      setStickBadge($('#labLeftState'), Math.hypot(raw.left.x, raw.left.y));
-      setStickBadge($('#labRightState'), Math.hypot(raw.right.x, raw.right.y));
+      setStickBadge($('#labLeftState'), 'left', Math.hypot(raw.left.x, raw.left.y));
+      setStickBadge($('#labRightState'), 'right', Math.hypot(raw.right.x, raw.right.y));
 
       setText($('#labL2'), raw.l2.toFixed(2));
       setText($('#labR2'), raw.r2.toFixed(2));
@@ -2470,8 +2699,12 @@
     if (gp) {
       sampleTelemetry(now, gp);
       processInput(now, gp);
+      updateDriftMonitor(now, gp);
     } else {
-      if (state.latest == null || state.latest.connected) clearLatest();
+      if (state.latest == null || state.latest.connected) {
+        clearLatest();
+        resetDriftMonitor();
+      }
       if (autoTune.active) cancelAutoTune(false, 'Controller disconnected. Auto-Tune cancelled.');
       if (drift.active) stopDriftRoutine(false, 'Controller disconnected. Drift Eraser stopped.');
     }
@@ -2483,6 +2716,7 @@
       const metrics = computeMetrics(now);
       updateTelemetryUI(now, gp, metrics);
       updateOptimizerReadouts();
+      updateDriftMonitorUI(gp);
       if (state.tab === 'lab') updateLabUI(now, gp, metrics);
       refreshVibrationSupport(gp);
     }
@@ -2508,6 +2742,11 @@
       startAutoTune();
     });
     $('#heroDriftBtn').addEventListener('click', () => switchTab('drift'));
+
+    $('#driftAlertBtn').addEventListener('click', (e) => {
+      const action = e.currentTarget.dataset.driftAlertAction;
+      switchTab(action === 'optimizer' ? 'optimizer' : 'drift');
+    });
 
     $('#connBadge').addEventListener('click', openConnector);
     $('#sideStatus').addEventListener('click', openConnector);

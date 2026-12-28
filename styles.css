@@ -314,6 +314,55 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .stat-value.is-warn span { color: var(--amber); }
 .stat-value.is-bad span { color: var(--red); }
 
+/* ---------- L3 / R3 drift monitor ---------- */
+
+.drift-monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.drift-card { padding: 15px 17px 14px; border-radius: 17px; overflow: hidden; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+.drift-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.drift-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.axis-tag { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 27px; padding: 0 8px; border-radius: 8px; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--cyan); background: rgba(var(--cyan-rgb), 0.1); border: 1px solid rgba(var(--cyan-rgb), 0.22); }
+.axis-tag.r3 { color: var(--lime); background: rgba(var(--lime-rgb), 0.08); border-color: rgba(var(--lime-rgb), 0.22); }
+.drift-id div { display: flex; flex-direction: column; min-width: 0; }
+.drift-id strong { font-size: 12.8px; font-weight: 670; line-height: 1.25; white-space: nowrap; }
+.drift-id span { font-size: 10.5px; color: var(--faint); letter-spacing: 0.02em; }
+.drift-chip { flex: 0 0 auto; padding: 4px 9px; border-radius: 7px; font-family: var(--mono); font-size: 10px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); background: rgba(255, 255, 255, 0.045); border: 1px solid var(--line); white-space: nowrap; }
+.drift-readout { display: flex; align-items: flex-end; gap: 14px; margin-top: 12px; }
+.drift-number { display: flex; flex-direction: column; gap: 1px; flex: 0 0 auto; min-width: 74px; }
+.drift-number strong { font-family: var(--mono); font-size: 25px; font-weight: 680; letter-spacing: -0.05em; line-height: 1.05; color: var(--text); font-variant-numeric: tabular-nums; }
+.drift-number span { font-size: 10px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--faint); }
+.drift-meter { position: relative; flex: 1; height: 7px; margin-bottom: 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.drift-meter i { display: block; height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--lime)); transition: width 0.2s ease, background 0.2s ease; }
+.drift-meter b { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, 0.28); z-index: 1; }
+.drift-meter .m1 { left: 13.33%; }
+.drift-meter .m2 { left: 40%; }
+.drift-detail { margin-top: 9px; font-size: 11.5px; line-height: 1.45; color: var(--faint); min-height: 33px; }
+.drift-card[data-level="checking"] .drift-chip { color: var(--cyan); border-color: rgba(var(--cyan-rgb), 0.2); background: rgba(var(--cyan-rgb), 0.07); }
+.drift-card[data-level="checking"] .drift-meter i { background: linear-gradient(90deg, rgba(var(--cyan-rgb), 0.65), var(--cyan)); }
+.drift-card[data-level="clear"] { border-color: rgba(var(--lime-rgb), 0.17); }
+.drift-card[data-level="clear"] .drift-chip { color: var(--lime); border-color: rgba(var(--lime-rgb), 0.24); background: rgba(var(--lime-rgb), 0.07); }
+.drift-card[data-level="clear"] .drift-meter i { background: linear-gradient(90deg, var(--lime), #8ff5c0); }
+.drift-card[data-level="clear"] .drift-number strong { color: var(--lime); }
+.drift-card[data-level="mild"] { border-color: rgba(var(--amber-rgb), 0.3); box-shadow: 0 14px 40px rgba(var(--amber-rgb), 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.045); }
+.drift-card[data-level="mild"] .drift-chip, .drift-card[data-level="moderate"] .drift-chip { color: var(--amber); border-color: rgba(var(--amber-rgb), 0.3); background: rgba(var(--amber-rgb), 0.09); }
+.drift-card[data-level="mild"] .drift-meter i { background: linear-gradient(90deg, #ffd36e, var(--amber)); }
+.drift-card[data-level="moderate"] { border-color: rgba(var(--amber-rgb), 0.42); }
+.drift-card[data-level="moderate"] .drift-meter i { background: linear-gradient(90deg, var(--amber), #ff8a3d); }
+.drift-card[data-level="severe"] { border-color: rgba(var(--red-rgb), 0.42); box-shadow: 0 14px 40px rgba(var(--red-rgb), 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.045); }
+.drift-card[data-level="severe"] .drift-chip { color: var(--red); border-color: rgba(var(--red-rgb), 0.34); background: rgba(var(--red-rgb), 0.09); }
+.drift-card[data-level="severe"] .drift-meter i { background: linear-gradient(90deg, #ff8a5c, var(--red)); }
+.drift-card[data-level="mild"] .drift-number strong, .drift-card[data-level="moderate"] .drift-number strong { color: var(--amber); }
+.drift-card[data-level="severe"] .drift-number strong { color: var(--red); }
+.drift-card[data-level="mild"] .drift-detail, .drift-card[data-level="moderate"] .drift-detail { color: #cbb995; }
+.drift-card[data-level="severe"] .drift-detail { color: #e2b4ba; }
+
+.drift-alert { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; padding: 12px 15px; border-radius: 14px; background: rgba(var(--amber-rgb), 0.065); border: 1px solid rgba(var(--amber-rgb), 0.24); }
+.drift-alert[hidden] { display: none; }
+.drift-alert-copy { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 200px; }
+.drift-alert-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px rgba(var(--amber-rgb), 0.65); margin-top: 5px; animation: pulseDot 1.4s ease-in-out infinite; }
+.drift-alert-copy div { display: flex; flex-direction: column; gap: 2px; }
+.drift-alert-copy strong { font-size: 12.8px; font-weight: 680; color: var(--amber); }
+.drift-alert-copy span { font-size: 12px; color: #d6c7ad; line-height: 1.45; }
+
 /* ---------- Optimizer workspace ---------- */
 
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: 18px; align-items: start; }
@@ -791,6 +840,10 @@ body.modal-open { overflow: hidden; }
   .stat-card { padding: 13px 14px; border-radius: 15px; }
   .stat-value span { font-size: 25px; }
   .stat-sub { font-size: 10.5px; }
+  .drift-monitor-grid { grid-template-columns: 1fr; gap: 9px; }
+  .drift-card { padding: 14px 15px; border-radius: 16px; }
+  .drift-detail { min-height: 0; }
+  .drift-alert .btn { width: 100%; }
   .hero { padding: 21px 19px; border-radius: 18px; }
   .hero-copy h2 { font-size: 30px; }
   .hero-copy p { font-size: 13.5px; }
