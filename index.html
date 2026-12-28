@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07090c">
+  <meta name="description" content="ZeroDelay is a DualSense-ready controller optimizer: live input telemetry, radial deadzone tuning, response curves, and a vibration-powered Drift Eraser.">
+  <title>ZeroDelay — Controller Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M9.5 10.5h13a6 6 0 0 1 5.8 7.5l-1.1 4.4a3.3 3.3 0 0 1-5.8 1.2L19.2 21h-6.4l-2.2 2.6a3.3 3.3 0 0 1-5.8-1.2l-1.1-4.4a6 6 0 0 1 5.8-7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>
+            <path d="M11 14.8v4.4M8.8 17h4.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+            <circle cx="21" cy="15.6" r="1.3" fill="currentColor"/>
+            <circle cx="23.6" cy="18.2" r="1.3" fill="currentColor"/>
+          </svg>
+        </span>
+        <div>
+          <div class="brand-name">ZeroDelay</div>
+          <div class="brand-sub">Controller Optimizer</div>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="Sections">
+        <button class="nav-btn is-active" data-tab="optimizer" type="button">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="12" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="17" r="2.2" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span>Optimizer</span>
+        </button>
+        <button class="nav-btn" data-tab="drift" type="button">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h2.5l2-5 3 10 3-13 3 12 2-4H21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Drift Eraser</span>
+        </button>
+        <button class="nav-btn" data-tab="lab" type="button">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Input Lab</span>
+        </button>
+        <button class="nav-btn" data-tab="guide" type="button">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4.5h10.5A3.5 3.5 0 0 1 19 8v11.5H8.5A3.5 3.5 0 0 1 5 16V4.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 16a3.5 3.5 0 0 1 3.5-3.5H19" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 8.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Apply &amp; Guide</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="side-status" id="sideStatus">
+        <span class="status-dot" id="sideStatusDot"></span>
+        <div class="side-status-text">
+          <strong id="sideStatusName">No controller</strong>
+          <span id="sideStatusMeta">Press a button to wake it</span>
+        </div>
+      </div>
+      <p class="side-note">Runs locally in your browser. Nothing leaves this device.</p>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-brand">
+          <span class="brand-mark brand-mark-sm" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M9.5 10.5h13a6 6 0 0 1 5.8 7.5l-1.1 4.4a3.3 3.3 0 0 1-5.8 1.2L19.2 21h-6.4l-2.2 2.6a3.3 3.3 0 0 1-5.8-1.2l-1.1-4.4a6 6 0 0 1 5.8-7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>
+              <path d="M11 14.8v4.4M8.8 17h4.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+              <circle cx="21" cy="15.6" r="1.3" fill="currentColor"/>
+              <circle cx="23.6" cy="18.2" r="1.3" fill="currentColor"/>
+            </svg>
+          </span>
+          <span>ZeroDelay</span>
+        </div>
+        <div class="topbar-title">
+          <h1 id="pageTitle">Optimizer</h1>
+          <p id="pageSub">Tune deadzones, response and input latency.</p>
+        </div>
+        <div class="topbar-actions">
+          <label class="sr-only" for="controllerSelect">Active controller</label>
+          <select id="controllerSelect" class="pad-select" aria-label="Active controller">
+            <option value="">No controller detected</option>
+          </select>
+          <div class="conn-badge" id="connBadge">
+            <span class="status-dot" id="connDot"></span>
+            <span id="connText">Waiting for controller</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- ============================= OPTIMIZER ============================= -->
+        <section class="view is-active" id="view-optimizer" aria-label="Optimizer">
+          <div class="hero card">
+            <div class="hero-copy">
+              <span class="eyebrow"><span class="eyebrow-dot"></span> Controller tuning studio</span>
+              <h2>Cut the lag. <span>Erase the drift.</span></h2>
+              <p>Read raw input every frame, auto-calibrate both sticks, and shape response without adding a single millisecond of smoothing.</p>
+              <div class="hero-actions">
+                <button class="btn btn-primary" id="heroAutoBtn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2.5 4.5 13.2h6L9.8 21.5 19.5 10.4h-6.2L13 2.5Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+                  Auto-Tune controller
+                </button>
+                <button class="btn btn-ghost" id="heroDriftBtn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h2.5l2-5 3 10 3-13 3 12 2-4H21" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  Open Drift Eraser
+                </button>
+              </div>
+            </div>
+            <div class="hero-gauge" aria-hidden="true">
+              <div class="gauge-ring">
+                <div class="gauge-inner">
+                  <strong>0</strong>
+                  <span>ms added</span>
+                </div>
+              </div>
+              <div class="gauge-chip chip-a">RAW AXIS READ</div>
+              <div class="gauge-chip chip-b">NO SMOOTHING</div>
+            </div>
+          </div>
+
+          <div class="telemetry-grid" aria-label="Live telemetry">
+            <div class="card stat-card">
+              <div class="stat-label">Poll rate <span class="stat-dot cyan"></span></div>
+              <div class="stat-value"><span id="telPoll">—</span><small>Hz</small></div>
+              <div class="stat-sub" id="telPollSub">Waiting for reports</div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-label">Sample age <span class="stat-dot lime"></span></div>
+              <div class="stat-value"><span id="telAge">—</span><small>ms</small></div>
+              <div class="stat-sub" id="telAgeSub">Data age at frame read</div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-label">Poll jitter <span class="stat-dot amber"></span></div>
+              <div class="stat-value"><span id="telJitter">—</span><small>ms</small></div>
+              <div class="stat-sub" id="telJitterSub">Lower is steadier</div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-label">Render loop <span class="stat-dot blue"></span></div>
+              <div class="stat-value"><span id="telFps">—</span><small>fps</small></div>
+              <div class="stat-sub" id="telFpsSub">requestAnimationFrame, unthrottled</div>
+            </div>
+          </div>
+
+          <div class="workspace-grid">
+            <div class="workspace-col">
+              <div class="card live-card">
+                <div class="card-head">
+                  <div>
+                    <h3>Live zero-delay output</h3>
+                    <p>Bias-corrected view. Grey is raw, cyan is tuned after deadzone and curve.</p>
+                  </div>
+                  <span class="live-pill" id="livePill"><span></span>LIVE</span>
+                </div>
+                <div class="stick-stage-grid">
+                  <div class="stick-stage">
+                    <div class="stick-stage-head">
+                      <span class="stick-name">Left stick</span>
+                      <span class="stick-state" id="optLeftState">Idle</span>
+                    </div>
+                    <canvas id="optLeftCanvas" class="stick-canvas" aria-label="Left stick live output"></canvas>
+                    <div class="readout-row">
+                      <div><span>Input X / Y</span><strong id="optLeftRaw">0.000 / 0.000</strong></div>
+                      <div><span>Tuned X / Y</span><strong id="optLeftTuned" class="accent">0.000 / 0.000</strong></div>
+                    </div>
+                  </div>
+                  <div class="stick-stage">
+                    <div class="stick-stage-head">
+                      <span class="stick-name">Right stick</span>
+                      <span class="stick-state" id="optRightState">Idle</span>
+                    </div>
+                    <canvas id="optRightCanvas" class="stick-canvas" aria-label="Right stick live output"></canvas>
+                    <div class="readout-row">
+                      <div><span>Input X / Y</span><strong id="optRightRaw">0.000 / 0.000</strong></div>
+                      <div><span>Tuned X / Y</span><strong id="optRightTuned" class="accent">0.000 / 0.000</strong></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="legend-row">
+                  <span><i class="legend-dot raw"></i>Raw input</span>
+                  <span><i class="legend-dot tuned"></i>Tuned output</span>
+                  <span><i class="legend-ring"></i>Inner deadzone</span>
+                  <span><i class="legend-ring outer"></i>Outer threshold</span>
+                  <span class="legend-spacer"></span>
+                  <span class="mono" id="optLoopTag">Loop —</span>
+                </div>
+              </div>
+
+              <div class="card autotune-card" id="autoTunePanel" aria-live="polite"></div>
+            </div>
+
+            <div class="card profile-card">
+              <div class="card-head">
+                <div>
+                  <h3>Tuning profile</h3>
+                  <p>Radial deadzones, anti-deadzone and response curves. Changes apply instantly.</p>
+                </div>
+                <span class="preset-badge" id="presetBadge">Balanced</span>
+              </div>
+
+              <div class="preset-row" id="presetChips" role="group" aria-label="Response presets">
+                <button class="preset-chip" type="button" data-preset="balanced">Balanced</button>
+                <button class="preset-chip" type="button" data-preset="fps">FPS precision</button>
+                <button class="preset-chip" type="button" data-preset="racing">Racing smooth</button>
+              </div>
+              <p class="preset-desc" id="presetDesc">Linear response with a light anti-deadzone. A solid all-round starting point.</p>
+
+              <div id="stickTuners" class="tuner-stack"></div>
+
+              <details class="sub-panel" id="triggerPanel">
+                <summary>
+                  <span>Trigger tuning</span>
+                  <span class="summary-value" id="triggerSummary">L2/R2 · 2% → 98%</span>
+                </summary>
+                <div class="sub-panel-body">
+                  <div class="trigger-grid" id="triggerTuners"></div>
+                </div>
+              </details>
+
+              <div class="curve-panel">
+                <div class="curve-head">
+                  <span>Response curve</span>
+                  <span class="curve-legend"><i class="curve-key left"></i>Left <i class="curve-key right"></i>Right <i class="curve-key trigger"></i>Triggers</span>
+                </div>
+                <canvas id="curveCanvas" class="curve-canvas" aria-label="Response curve chart"></canvas>
+              </div>
+
+              <div class="profile-actions">
+                <button class="btn btn-primary btn-sm" id="saveProfileBtn" type="button">Save profile</button>
+                <button class="btn btn-ghost btn-sm" id="exportProfileBtn" type="button">Export JSON</button>
+                <button class="btn btn-quiet btn-sm" id="resetProfileBtn" type="button">Reset</button>
+              </div>
+              <p class="profile-status" id="profileStatus">Auto-saved on this device</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================= DRIFT ERASER ============================= -->
+        <section class="view" id="view-drift" aria-label="Drift Eraser">
+          <div class="card drift-hero">
+            <div class="drift-hero-copy">
+              <span class="eyebrow"><span class="eyebrow-dot lime"></span> Mechanical reset + software fix</span>
+              <h2>Drift Eraser</h2>
+              <p>A deep 27-second routine that drives both rumble motors to shake loose a sticking stick, walks you through full-range sweeps and snap-back pulses, then measures the residual drift and calibrates it out in software.</p>
+              <div class="pill-row">
+                <span class="info-pill" id="driftSupportPill">Checking rumble support…</span>
+                <span class="info-pill">27 seconds</span>
+                <span class="info-pill">Both sticks</span>
+              </div>
+            </div>
+            <div class="drift-hero-art" aria-hidden="true">
+              <div class="art-ring ring-1"></div>
+              <div class="art-ring ring-2"></div>
+              <div class="art-ring ring-3"></div>
+              <div class="art-core">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M3 12h2.5l2-5 3 10 3-13 3 12 2-4H21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="drift-grid">
+            <div class="card drift-console">
+              <!-- IDLE -->
+              <div id="driftIdle">
+                <h3>Before you start</h3>
+                <ul class="check-list">
+                  <li><span>1</span>Connect your controller and press a button so the browser wakes it.</li>
+                  <li><span>2</span>Hold the controller in your hands, sticks untouched, for the first 3 seconds.</li>
+                  <li><span>3</span>During the sweep, roll both sticks around their full outer edge in steady circles.</li>
+                  <li><span>4</span>During snap-back, let go completely and let the sticks center after each pulse.</li>
+                </ul>
+                <div class="callout" id="driftIdleCallout">
+                  <strong>What it actually does</strong>
+                  <p>The vibration is not magic: pulsing both motors at high energy can free a sticking potentiometer wiper and reseat the stick spring. The routine then captures the new rest point, applies center-bias correction and sets the smallest safe radial deadzone. If the hardware is worn out, software compensation keeps it playable.</p>
+                </div>
+                <button class="btn btn-primary btn-lg" id="driftStartBtn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h2.5l2-5 3 10 3-13 3 12 2-4H21" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  Start Drift Eraser
+                </button>
+                <p class="fine-print">Stop any time with the Stop button. If rumble is not available in this browser, the guided sweep and software calibration still run. A short break between deep cleans is recommended.</p>
+              </div>
+
+              <!-- RUNNING -->
+              <div id="driftRun" hidden>
+                <div class="eraser-stage">
+                  <div class="eraser-visual" id="eraserVisual">
+                    <span class="vibe-wave w1"></span>
+                    <span class="vibe-wave w2"></span>
+                    <span class="vibe-wave w3"></span>
+                    <svg viewBox="0 0 220 220" class="eraser-svg" aria-hidden="true">
+                      <circle cx="110" cy="110" r="92" class="ring-track"></circle>
+                      <circle cx="110" cy="110" r="92" class="ring-progress" id="eraserRing"></circle>
+                    </svg>
+                    <div class="eraser-core">
+                      <span id="eraserPhaseTag">PHASE 1 / 5</span>
+                      <strong id="eraserCountdown">3.0</strong>
+                      <small>seconds</small>
+                    </div>
+                  </div>
+                  <div class="eraser-copy">
+                    <span class="eyebrow"><span class="eyebrow-dot lime"></span> Drift Eraser running</span>
+                    <h3 id="eraserPhaseTitle">Read baseline drift</h3>
+                    <p id="eraserPhaseSub">Hands off both sticks. Measuring where they rest right now.</p>
+                    <div class="eraser-live">
+                      <div><span>Left input</span><strong id="eraserLeftDrift">0.000</strong></div>
+                      <div><span>Right input</span><strong id="eraserRightDrift">0.000</strong></div>
+                      <div><span>Rumble</span><strong id="eraserVibeState">Off</strong></div>
+                    </div>
+                    <p class="fine-print" id="eraserVibeNote"></p>
+                    <button class="btn btn-ghost btn-sm" id="driftStopBtn" type="button">Stop routine</button>
+                  </div>
+                </div>
+                <ol class="phase-list" id="eraserPhaseList"></ol>
+              </div>
+
+              <!-- RESULT -->
+              <div id="driftResult" hidden></div>
+            </div>
+
+            <div class="drift-side">
+              <div class="card">
+                <h3>The 5-phase deep clean</h3>
+                <ol class="phase-explain">
+                  <li><span>01</span><div><strong>Baseline</strong><p>Captures resting offset and electrical noise before touching anything.</p></div></li>
+                  <li><span>02</span><div><strong>Resonance loosen</strong><p>Both motors surge in opposing waves at maximum drive to break stiction loose.</p></div></li>
+                  <li><span>03</span><div><strong>Full-range sweep</strong><p>Light rumble plus full circular sweeps exercise the wiper across its whole track.</p></div></li>
+                  <li><span>04</span><div><strong>Snap-back pulses</strong><p>Sharp max-strength pulses help the spring and stick mechanism settle at true center.</p></div></li>
+                  <li><span>05</span><div><strong>Settle &amp; fix</strong><p>Measures the new center, then applies bias correction and the tightest safe deadzone.</p></div></li>
+                </ol>
+              </div>
+              <div class="card honesty-card">
+                <h3>Straight talk</h3>
+                <p>Stick drift is usually mechanical wear inside the potentiometer or Hall module. Vibration can free a sticky wiper or reseat a spring, so some controllers improve a lot. It cannot repair worn-out carbon tracks. When vibration does not help, the software calibration still removes the drift from what games receive.</p>
+                <p>This routine runs entirely on your device using the browser Gamepad API. Rumble support depends on your browser, OS and connection.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================= INPUT LAB ============================= -->
+        <section class="view" id="view-lab" aria-label="Input Lab">
+          <div class="card lab-head">
+            <div>
+              <span class="eyebrow"><span class="eyebrow-dot cyan"></span> Diagnostics</span>
+              <h2>Input Lab</h2>
+              <p>Watch raw axes, every button, trigger travel and timing stats straight from the Gamepad API. Nothing is filtered here.</p>
+            </div>
+            <div class="lab-head-actions">
+              <button class="btn btn-ghost btn-sm" id="rumbleTestBtn" type="button">Test rumble</button>
+              <button class="btn btn-quiet btn-sm" id="resetStatsBtn" type="button">Reset stats</button>
+            </div>
+          </div>
+
+          <div class="empty-banner" id="labNoPad">
+            <span class="status-dot"></span>
+            <div><strong>No controller detected.</strong> Connect a controller by USB or Bluetooth, then press any button.</div>
+          </div>
+
+          <div class="lab-grid">
+            <div class="card lab-monitor">
+              <div class="card-head">
+                <div><h3>Raw sticks</h3><p>Direct axis values with a short movement trail.</p></div>
+                <span class="mono lab-device" id="labDevice">—</span>
+              </div>
+              <div class="stick-stage-grid">
+                <div class="stick-stage">
+                  <div class="stick-stage-head"><span class="stick-name">Left stick</span><span class="stick-state" id="labLeftState">Idle</span></div>
+                  <canvas id="labLeftCanvas" class="stick-canvas" aria-label="Left stick raw input"></canvas>
+                  <div class="readout-row single"><div><span>Raw X / Y</span><strong id="labLeftXY">0.000 / 0.000</strong></div></div>
+                </div>
+                <div class="stick-stage">
+                  <div class="stick-stage-head"><span class="stick-name">Right stick</span><span class="stick-state" id="labRightState">Idle</span></div>
+                  <canvas id="labRightCanvas" class="stick-canvas" aria-label="Right stick raw input"></canvas>
+                  <div class="readout-row single"><div><span>Raw X / Y</span><strong id="labRightXY">0.000 / 0.000</strong></div></div>
+                </div>
+              </div>
+              <div class="trigger-bars">
+                <div class="trigger-bar-row">
+                  <span>L2</span>
+                  <div class="bar-track"><i id="labL2Fill"></i></div>
+                  <strong id="labL2">0.00</strong>
+                </div>
+                <div class="trigger-bar-row">
+                  <span>R2</span>
+                  <div class="bar-track"><i id="labR2Fill"></i></div>
+                  <strong id="labR2">0.00</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="card lab-buttons">
+              <div class="card-head">
+                <div><h3>Buttons</h3><p>Standard mapping labels. Analog triggers fill with pressure.</p></div>
+              </div>
+              <div class="button-grid" id="buttonGrid" aria-live="off"></div>
+              <p class="fine-print" id="rumbleTestNote">Rumble test fires both motors for 0.9 s when supported.</p>
+            </div>
+          </div>
+
+          <div class="card lab-stats">
+            <div class="card-head">
+              <div><h3>Timing diagnostics</h3><p>Measured from fresh gamepad timestamps at each animation frame. Two-second rolling window.</p></div>
+            </div>
+            <div class="stat-table">
+              <div><span>Effective poll rate</span><strong id="labPoll">—</strong></div>
+              <div><span>Report interval (median)</span><strong id="labInterval">—</strong></div>
+              <div><span>Sample age p50 / p95</span><strong id="labAge50">—</strong></div>
+              <div><span>Jitter (std dev)</span><strong id="labJitter">—</strong></div>
+              <div><span>Render loop</span><strong id="labFps">—</strong></div>
+              <div><span>Slow frames (last 10 s)</span><strong id="labSlow">—</strong></div>
+              <div><span>Mapping</span><strong id="labMapping">—</strong></div>
+              <div><span>Timestamp source</span><strong id="labTimestamp">—</strong></div>
+            </div>
+            <p class="fine-print">Sample age is how old the newest controller report is when the browser hands it to this page. It includes waiting for the next animation frame, so it is naturally close to one frame at 60 Hz. Poll rate is estimated from distinct hardware timestamps; some browsers only refresh gamepad data once per frame.</p>
+          </div>
+        </section>
+
+        <!-- ============================= GUIDE ============================= -->
+        <section class="view" id="view-guide" aria-label="Apply and Guide">
+          <div class="card guide-hero">
+            <span class="eyebrow"><span class="eyebrow-dot amber"></span> Apply your tune</span>
+            <h2>Take the numbers into your games</h2>
+            <p>This app cannot write settings into a PS5 or a PC driver, and that is on purpose: no background services, no injected drivers. It gives you the exact values to enter where your games read them, plus live calibration while you test here.</p>
+          </div>
+
+          <div class="guide-grid">
+            <div class="card guide-summary">
+              <div class="card-head">
+                <div><h3>Your tuning summary</h3><p>Updates live from the Optimizer profile.</p></div>
+                <button class="btn btn-primary btn-sm" id="copySettingsBtn" type="button">Copy settings</button>
+              </div>
+              <div id="guideSummary" class="guide-summary-body"></div>
+            </div>
+
+            <div class="card guide-steps">
+              <h3>Apply on PS5</h3>
+              <ol class="step-list">
+                <li><span>1</span><div><strong>Connect by USB-C.</strong> Wired USB-C is the lowest-latency, most stable connection for DualSense. Bluetooth adds radio latency and can add jitter.</div></li>
+                <li><span>2</span><div><strong>Run Auto-Tune in this app.</strong> Let both sticks rest for the center capture, then roll them around the full outer edge for the range capture.</div></li>
+                <li><span>3</span><div><strong>Enter the deadzone in your game.</strong> Set the in-game stick deadzone close to your recommended value: <b id="guidePs5Left">6%</b> left, <b id="guidePs5Right">6%</b> right. <span id="guidePs5BiasNote"></span></div></li>
+                <li><span>4</span><div><strong>Match the curve.</strong> Your preset is <b id="guidePs5Preset">Balanced</b>. If a game has a response-curve setting, use linear when your curve is near 1.00×, or choose the closest precision option.</div></li>
+                <li><span>5</span><div><strong>Drift still above 8%?</strong> Use the <a href="https://dualshock-tools.github.io/" target="_blank" rel="noopener">DualShock Calibration GUI</a> on a Chrome or Edge desktop to recalibrate the controller's internal center, or replace the worn stick module. Software deadzone covers what is left.</div></li>
+              </ol>
+            </div>
+
+            <div class="card guide-steps">
+              <h3>Apply on PC</h3>
+              <ol class="step-list">
+                <li><span>1</span><div><strong>Prefer USB or a 2.4 GHz dongle.</strong> Bluetooth is convenient but usually adds several milliseconds and more jitter than a wired connection.</div></li>
+                <li><span>2</span><div><strong>Use Steam Input or your controller tool.</strong> Enter the left and right inner deadzones (<b id="guidePcLeft">6%</b> / <b id="guidePcRight">6%</b>), outer thresholds (<b id="guidePcOuterL">96%</b> / <b id="guidePcOuterR">96%</b>) and curve values (<b id="guidePcCurveL">1.00×</b> / <b id="guidePcCurveR">1.00×</b>) from the tuning summary.</div></li>
+                <li><span>3</span><div><strong>Turn off in-game smoothing.</strong> Any extra smoothing or deadzone stacked on top of this tune adds delay and dead feel.</div></li>
+                <li><span>4</span><div><strong>Keep it wired for competitive play.</strong> Disable USB selective suspend for the controller and close overlays that hook input.</div></li>
+              </ol>
+            </div>
+
+            <div class="card guide-notes">
+              <h3>Why "zero delay" is honest here</h3>
+              <p>ZeroDelay adds <strong>zero smoothing, zero prediction and zero interpolation</strong>. It reads the freshest gamepad snapshot on every animation frame and shapes it in a few arithmetic operations, then draws immediately.</p>
+              <p>True end-to-end latency still includes hardware polling, the browser, the display and the game engine. A browser page cannot make a DualSense poll faster or bypass the OS. Use the telemetry to understand what your setup actually does, then remove the avoidable extras: Bluetooth where wired is possible, stacked deadzones, smoothing, and excessive vibration.</p>
+              <p class="fine-print">ZeroDelay runs locally, stores profiles in this browser, and never uploads controller data. Browser Gamepad API support varies: rumble and raw timestamps are strongest in Chromium-based browsers on desktop and Android. On iOS, use the app for tuning and software calibration; rumble may not be available.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <nav class="bottom-nav" aria-label="Sections">
+    <button class="nav-btn is-active" data-tab="optimizer" type="button">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="12" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="17" r="2.2" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span>Optimize</span>
+    </button>
+    <button class="nav-btn" data-tab="drift" type="button">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h2.5l2-5 3 10 3-13 3 12 2-4H21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Eraser</span>
+    </button>
+    <button class="nav-btn" data-tab="lab" type="button">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Lab</span>
+    </button>
+    <button class="nav-btn" data-tab="guide" type="button">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4.5h10.5A3.5 3.5 0 0 1 19 8v11.5H8.5A3.5 3.5 0 0 1 5 16V4.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 16a3.5 3.5 0 0 1 3.5-3.5H19" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 8.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Guide</span>
+    </button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

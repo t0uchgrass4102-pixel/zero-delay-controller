@@ -1,0 +1,28 @@
+# ZeroDelay — Controller Optimizer
+
+A zero-build, no-dependency controller tuning studio for the browser. Built for DualSense and any controller that follows the standard Gamepad API mapping.
+
+## What it does
+
+- **Optimizer** — live per-frame stick output, poll-rate / sample-age / jitter / render-loop telemetry, radial deadzones, outer thresholds, anti-deadzone, response curves, trigger tuning, center-bias correction, presets, local auto-save and JSON export.
+- **Auto-Tune** — guided 7-second calibration: 3 s rest capture finds center drift and noise, 4 s range pass maps stick and trigger travel, then applies bias correction and the tightest safe deadzone.
+- **Drift Eraser** — a 27-second vibration-assisted routine:
+  1. Baseline rest reading
+  2. Maximum-drive opposing resonance waves on both motors
+  3. Full-range guided sweeps with light rumble
+  4. Strong snap-back pulses at the true center
+  5. Settle and post-measurement, followed by automatic software bias correction and deadzone calibration
+- **Input Lab** — raw axes, every button, analog trigger bars and timing diagnostics.
+- **Apply & Guide** — copy-ready tuning summary plus steps for PS5 and PC.
+
+## Notes
+
+- ZeroDelay adds no smoothing, prediction or interpolation. Input is read and shaped directly in the animation-frame loop.
+- Browser pages cannot change hardware polling or inject settings into a PS5 or PC driver. Use the generated numbers in your game, Steam Input or controller tool.
+- Rumble uses `Gamepad.vibrationActuator.playEffect('dual-rumble', …)`. It is best supported in Chromium-based browsers; if rumble is unavailable, the Drift Eraser still runs the guided sweep and software calibration.
+- Vibration can free a sticking wiper or reseat a spring, but it cannot repair worn-out stick hardware. Software compensation covers the rest.
+- Profiles are stored in `localStorage` on the device. Nothing is uploaded.
+
+## Run
+
+Open `index.html` directly, or serve the folder with any static server. Connect a controller, press a button to wake it, and allow the browser to see it.
